@@ -2,9 +2,11 @@
   "name": "muscules-regression-tests",
   "private": true,
   "scripts": {
-    "test": "playwright test"
+    "test": "playwright test",
+    "test:concurrency": "node supabase/tests/run_concurrency.mjs"
   },
   "devDependencies": {
-    "@playwright/test": "^1.56.1"
+    "@playwright/test": "^1.56.1",
+    "pg": "^8.23.1"
   }
 }
