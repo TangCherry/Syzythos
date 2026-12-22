@@ -1,4 +1,5 @@
--- Solo para un proyecto nuevo y aislado confirmado en el Dashboard.
+-- En Syzythos Test, ejecutar únicamente mediante run-authorized-test.mjs.
+-- Para otros proyectos aislados, confirmar el destino en el Dashboard.
 -- Requiere muscules.isolated_project_ref en la misma sesion.
 BEGIN;
 
@@ -9,7 +10,7 @@ DECLARE
   v_ref text := pg_catalog.current_setting('muscules.isolated_project_ref', true);
 BEGIN
   IF v_ref IS NULL OR v_ref !~ '^[a-z]{20}$'
-     OR v_ref IN ('kooaebewhqljmqzkqrgr', 'onirzzegblnexmhoecha') THEN
+     OR v_ref = 'kooaebewhqljmqzkqrgr' THEN
     RAISE EXCEPTION 'Marcador detenido: identidad de proyecto aislado invalida.';
   END IF;
   IF pg_catalog.current_database() <> 'postgres' THEN
@@ -66,7 +67,7 @@ CREATE TABLE muscules_test_meta.project_identity (
   singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
   project_ref text NOT NULL CHECK (
     project_ref ~ '^[a-z]{20}$'
-    AND project_ref NOT IN ('kooaebewhqljmqzkqrgr', 'onirzzegblnexmhoecha')
+    AND project_ref <> 'kooaebewhqljmqzkqrgr'
   ),
   environment text NOT NULL CHECK (environment = 'test'),
   created_at timestamptz NOT NULL DEFAULT now()

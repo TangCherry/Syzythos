@@ -1,7 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { Client } from "pg";
-import { isIsolatedProjectRef } from "../test-support/target.mjs";
+import {
+  isAuthorizedTestDatabaseUrl,
+  isAuthorizedTestProjectRef,
+  isIsolatedProjectRef,
+} from "../test-support/target.mjs";
 
 const GAME_STATE_ID = "neo_test";
 const LOCK_NAMESPACE = 1297432371;
@@ -36,7 +40,7 @@ function readTargetConfig() {
   const projectRef = process.env.MUSCULES_ISOLATED_PROJECT_REF;
 
   requireCondition(
-    isIsolatedProjectRef(projectRef),
+    isIsolatedProjectRef(projectRef) || isAuthorizedTestProjectRef(projectRef),
     "MUSCULES_ISOLATED_PROJECT_REF debe identificar un proyecto aislado permitido."
   );
 
@@ -44,6 +48,12 @@ function readTargetConfig() {
     typeof connectionString === "string" && connectionString.length > 0,
     "Falta SUPABASE_TEST_DB_URL; no se abrió ninguna conexión."
   );
+  if (isAuthorizedTestProjectRef(projectRef)) {
+    requireCondition(
+      isAuthorizedTestDatabaseUrl(connectionString),
+      "La URL no corresponde al proyecto Syzythos Test autorizado."
+    );
+  }
 
   let url;
   let username;

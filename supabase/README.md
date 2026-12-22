@@ -43,6 +43,8 @@ previa autorización; todavía no ha sido probado de extremo a extremo.
    - `20261120142706_secure_game_rpc.sql`
    - `20261120204500_fix_to_jsonb_text_literals.sql`
    - `20261120210000_v1_permissions.sql`
+   - `20261221220000_preserve_battle_results.sql` (cambio posterior a V1,
+     pendiente de aplicar y validar)
 5. Comparar definiciones, propietarios, restricciones, índices, triggers,
    políticas, RLS y permisos efectivos con la referencia auditada. El
    `service_role` auditado tiene `TRUNCATE`, `REFERENCES`, `TRIGGER` y
@@ -87,6 +89,79 @@ Registrar una línea base como aplicada o modificar la tabla de historial
 requiere una decisión, conciliación y autorización separadas. Futuras
 migraciones deben ser incrementales, revisadas y validadas primero en un
 proyecto aislado. Los instaladores manuales históricos no son migraciones.
+
+La migración incremental del bestiario protege los resultados terminales y
+evita eliminar encuentros durante las escrituras mediante RPC. Permite
+actualizar otros campos, como `claimed`. No protege escrituras directas de
+administradores privilegiados y todavía no se ha aplicado ni validado en
+Supabase. Su aplicación futura requiere revisión y autorización separadas;
+no ejecutar el baseline de V1 sobre un proyecto ya existente.
+
+## Procedimiento propuesto para la migración del bestiario
+
+**Pendiente de autorización:** la migración no se ha ejecutado ni validado en
+Supabase. El intento de acceso a Syzythos Test se detuvo por un certificado TLS
+no verificado. Pasar las pruebas con mocks no valida el SQL. La migración
+reemplaza dos funciones privadas para todo el proyecto, no solo para `neo_main`.
+
+1. Antes de cualquier escritura, confirmar en el Dashboard que el SQL Editor
+   pertenece a producción `kooaebewhqljmqzkqrgr` y pausar el tráfico y las
+   acciones de Neo y Cherry. Una variable de sesión o el nombre de la base no
+   demuestran por sí solos la identidad del proyecto.
+2. Conservar, fuera del repositorio y en almacenamiento privado, los resultados
+   completos de estas consultas de solo lectura. La primera contiene datos de
+   la partida; no compartirlos en el PR ni en el chat:
+
+   ```sql
+   SELECT id, data, updated_at
+   FROM public.game_state
+   WHERE id = 'neo_main';
+   ```
+
+   ```sql
+   SELECT p.oid::regprocedure AS signature,
+          pg_catalog.pg_get_functiondef(p.oid) AS definition,
+          pg_catalog.pg_get_userbyid(p.proowner) AS owner,
+          p.prosecdef, p.proconfig, p.proacl
+   FROM pg_catalog.pg_proc AS p
+   WHERE p.oid IN (
+     pg_catalog.to_regprocedure('private._write_state(text,jsonb)'),
+     pg_catalog.to_regprocedure('private._player_use_item(text,uuid,integer,integer,uuid)')
+   )
+   ORDER BY signature;
+   ```
+
+   Verificar una sola fila `neo_main`, ambas definiciones completas, fecha,
+   propietario, `SECURITY DEFINER`, `search_path` y permisos. Guardar cada
+   `definition` como SQL íntegro, conservar también sus metadatos y comprobar
+   la integridad de los respaldos antes de continuar. Confirmar que los cuerpos
+   coinciden con la versión esperada y que la rama de `_player_use_item` que
+   cambia `hp` a `time` coincide exactamente una sola vez con la migración.
+   Si algo difiere o hay tráfico durante el respaldo, detenerse.
+3. Solo tras una nueva autorización, ejecutar completo y una sola vez
+   `20261221220000_preserve_battle_results.sql` en el SQL Editor confirmado.
+   El archivo ya contiene `BEGIN` y `COMMIT`; no ejecutar partes por separado,
+   otras migraciones ni `db push/reset`. Ante un error, confirmar que la
+   transacción se revirtió; si la conexión se interrumpe durante `COMMIT`,
+   inspeccionar las definiciones antes de reintentar.
+4. Antes de reanudar el tráfico, verificar en modo de solo lectura las dos
+   definiciones, propietario, configuración y permisos, y que `neo_main`
+   sigue coincidiendo con el respaldo. No realizar pruebas destructivas.
+
+### Reversión
+
+Si la transacción aún no confirmó, ejecutar `ROLLBACK` en la misma sesión.
+Después de un `COMMIT`, pausar de nuevo el tráfico, respaldar el estado actual
+y, previa autorización, preparar un único script con `BEGIN;`, las dos
+definiciones `CREATE OR REPLACE FUNCTION` guardadas, comprobaciones SQL que
+aborten con una excepción si las firmas, propietario, configuración o ACL no
+coinciden con el respaldo, y `COMMIT;`. Revisar el script completo antes de
+ejecutarlo de una vez; no depender de que el SQL Editor conserve la sesión
+entre ejecuciones. Ante cualquier duda, no ejecutarlo.
+Verificar las definiciones y permisos después de confirmar. Restaurar funciones
+no restaura datos: no sobrescribir `neo_main` con el respaldo antiguo, pues
+podría perder progreso posterior. Una recuperación de datos, si fuera
+necesaria, requiere una decisión y autorización independientes.
 
 ## Pruebas y publicación
 

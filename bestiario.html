@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#42303a">
+  <title>Muscules | Bestiario</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="enemy-display.css">
+  <link rel="stylesheet" href="bestiario.css">
+  <link rel="stylesheet" href="auth.css">
+  <script src="supabase-config.js"></script>
+</head>
+<body data-auth-required="player">
+  <main class="game bestiary-screen" aria-label="Bestiario">
+    <div class="frame bestiary-frame">
+      <img class="corner tl" src="assets/sparkle.png" alt="">
+      <img class="corner tr" src="assets/sparkle.png" alt="">
+      <img class="corner bl" src="assets/sparkle.png" alt="">
+      <img class="corner br" src="assets/sparkle.png" alt="">
+      <a class="bestiary-back" href="index.html" aria-label="Regresar al inicio"><span aria-hidden="true">←</span> Atrás</a>
+      <h1>Bestiario</h1>
+      <section class="bestiary-scroll" aria-label="Lista del bestiario" tabindex="0">
+        <p id="bestiary-status" class="bestiary-status" role="status" aria-live="polite">Cargando bestiario…</p>
+        <button id="bestiary-retry" class="bestiary-retry" type="button" hidden>Reintentar</button>
+        <p id="bestiary-empty" class="bestiary-empty" hidden>Aún no hay encuentros registrados.</p>
+        <div id="bestiary-grid" class="bestiary-grid" aria-label="Bestias" hidden></div>
+      </section>
+      <p id="bestiary-count" class="bestiary-count" aria-live="polite" hidden></p>
+    </div>
+  </main>
+  <dialog id="bestiary-dialog" class="bestiary-dialog" aria-labelledby="bestiary-dialog-title bestiary-dialog-name">
+    <button id="bestiary-dialog-close" class="bestiary-dialog-close" type="button" aria-label="Cerrar ficha" autofocus>×</button>
+    <div class="bestiary-sheet">
+      <h2 id="bestiary-dialog-title">Enemigo</h2>
+      <div class="enemy">
+        <img id="bestiary-dialog-image" class="monster" alt="">
+        <h3 id="bestiary-dialog-name"></h3>
+      </div>
+      <div class="battle-panel">
+        <div class="stat bestiary-stat-hp"><span>HP</span><div class="track hp"><b id="bestiary-dialog-hp"></b></div></div>
+        <p class="ability"><strong>Habilidad</strong><span id="bestiary-dialog-ability"></span></p>
+        <div class="stat bestiary-stat-atk"><span>ATK</span><div class="track atk"><b id="bestiary-dialog-atk"></b></div></div>
+        <p class="bestiary-reward"><span>Recompensa: </span><strong id="bestiary-dialog-reward"></strong></p>
+      </div>
+    </div>
+    <div class="bestiary-personal-stats" aria-label="Estadísticas personales" aria-live="polite" aria-atomic="true">
+      <p><img src="assets/bestiario/victorias.png" alt=""><span>Victorias</span><strong id="bestiary-dialog-wins"></strong></p>
+      <p><img src="assets/bestiario/derrotas.png" alt=""><span>Derrotas</span><strong id="bestiary-dialog-losses"></strong></p>
+    </div>
+    <p id="bestiary-dialog-status" class="bestiary-dialog-status" role="status" hidden></p>
+  </dialog>
+  <script type="module" src="auth-guard.js"></script>
+  <script type="module" src="bestiario.js"></script>
+</body>
+</html>

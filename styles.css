@@ -87,7 +87,7 @@ body {
 
 .hero {
     position: absolute;
-    width: 55%;
+    width: min(55%, 25dvh);
     height: auto;
     top: 34%;
     left: 50%;
@@ -97,11 +97,16 @@ body {
 
 .menu {
     position: absolute;
-    inset: 0
+    right: 0;
+    bottom: 2.5%;
+    left: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    justify-items: center;
+    row-gap: 4px
 }
 
 .nav-btn {
-    position: absolute;
     display: flex;
     align-items: center;
     flex-direction: column;
@@ -134,27 +139,6 @@ body {
     height: 54px;
     object-fit: contain;
     filter: drop-shadow(1px 2px 2px #0008)
-}
-
-.profile {
-    left: 5%;
-    bottom: 14%
-}
-
-.encounter {
-    right: 0%;
-    bottom: 14%
-}
-
-.inventory {
-    left: 50%;
-    bottom: 2.5%;
-    transform: translateX(-50%)
-}
-
-.inventory:hover,
-.inventory:focus-visible {
-    transform: translateX(-50%) scale(1.08)
 }
 
 dialog {

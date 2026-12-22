@@ -1,4 +1,5 @@
--- Ejecutar solo en un proyecto Supabase de prueba separado.
+-- En Syzythos Test, ejecutar únicamente mediante run-authorized-test.mjs.
+-- Para otros proyectos aislados, confirmar el destino en el Dashboard.
 -- Todo el trabajo, incluido el schema de wrappers, se revierte al final.
 BEGIN;
 
@@ -7,7 +8,7 @@ DECLARE
   v_ref text := pg_catalog.current_setting('muscules.isolated_project_ref', true);
 BEGIN
   IF v_ref IS NULL OR v_ref !~ '^[a-z]{20}$'
-     OR v_ref IN ('kooaebewhqljmqzkqrgr', 'onirzzegblnexmhoecha') THEN
+     OR v_ref = 'kooaebewhqljmqzkqrgr' THEN
     RAISE EXCEPTION 'Prueba detenida: identidad aislada invalida.';
   END IF;
   IF pg_catalog.current_database() <> 'postgres' THEN
@@ -237,6 +238,9 @@ DECLARE
   v_battle_before jsonb;
   v_pointer_before jsonb;
   v_state jsonb;
+  v_modified jsonb;
+  v_field text;
+  v_case record;
 BEGIN
   SELECT pg_catalog.count(*) INTO v_dm_count FROM public.game_members WHERE role = 'dm';
   SELECT gm.user_id INTO v_dm
@@ -337,10 +341,17 @@ BEGIN
     NULL;
   END;
   v_request := '30000000-0000-4000-8000-000000000001';
+  v_battle_before := v_first_use#>ARRAY['data','battles',v_encounter::text];
   v_first_claim := muscules_rpc_test.player_claim_reward(v_encounter, v_revision, v_request);
   v_result := muscules_rpc_test.player_claim_reward(v_encounter, v_revision, v_request);
+  v_battle := v_result#>ARRAY['data','battles',v_encounter::text];
   IF v_first_claim IS DISTINCT FROM v_result
-     OR (v_result#>>'{data,hero,xp}')::integer IS DISTINCT FROM 130 THEN
+     OR (v_result#>>'{data,hero,xp}')::integer IS DISTINCT FROM 130
+     OR v_battle->'claimed' IS DISTINCT FROM 'true'::jsonb
+     OR v_battle->'encounterId' IS DISTINCT FROM v_battle_before->'encounterId'
+     OR v_battle->'enemyId' IS DISTINCT FROM v_battle_before->'enemyId'
+     OR v_battle->'status' IS DISTINCT FROM v_battle_before->'status'
+     OR v_battle->'reason' IS DISTINCT FROM v_battle_before->'reason' THEN
     RAISE EXCEPTION 'XP reward was not idempotent.';
   END IF;
   v_revision := (v_first_claim->>'revision')::integer;
@@ -595,6 +606,8 @@ BEGIN
   PERFORM pg_catalog.set_config('request.jwt.claims',
     pg_catalog.jsonb_build_object('sub', v_player::text, 'role', 'authenticated')::text, true);
   v_encounter := muscules_rpc_test.seed_won('lapida');
+  SELECT gs.data#>ARRAY['battles',v_encounter::text] INTO v_battle_before
+  FROM public.game_state AS gs WHERE gs.id = 'neo_test';
   PERFORM pg_catalog.set_config('request.jwt.claim.sub', v_dm::text, true);
   PERFORM pg_catalog.set_config('request.jwt.claims',
     pg_catalog.jsonb_build_object('sub', v_dm::text, 'role', 'authenticated')::text, true);
@@ -610,8 +623,14 @@ BEGIN
   v_result := muscules_rpc_test.player_claim_reward(
     v_encounter, 1, '80000000-0000-4000-8000-000000000001'
   );
+  v_battle := v_result#>ARRAY['data','battles',v_encounter::text];
   IF v_result IS DISTINCT FROM v_first_claim
-     OR v_result#>>'{data,inventory,0}' IS DISTINCT FROM 'vida_extra' THEN
+     OR v_result#>>'{data,inventory,0}' IS DISTINCT FROM 'vida_extra'
+     OR v_battle->'claimed' IS DISTINCT FROM 'true'::jsonb
+     OR v_battle->'encounterId' IS DISTINCT FROM v_battle_before->'encounterId'
+     OR v_battle->'enemyId' IS DISTINCT FROM v_battle_before->'enemyId'
+     OR v_battle->'status' IS DISTINCT FROM v_battle_before->'status'
+     OR v_battle->'reason' IS DISTINCT FROM v_battle_before->'reason' THEN
     RAISE EXCEPTION 'Retry duplicated or lost the item reward.';
   END IF;
   v_result := muscules_rpc_test.player_claim_reward(
@@ -651,6 +670,107 @@ BEGIN
   IF pg_catalog.jsonb_array_length(v_result#>'{data,inventory}') IS DISTINCT FROM 14
      OR v_result#>>'{data,inventory,0}' IS DISTINCT FROM 'gatito' THEN
     RAISE EXCEPTION 'Removing one duplicate did not preserve the other copy.';
+  END IF;
+
+  FOR v_case IN
+    SELECT * FROM (VALUES
+      ('won', NULL::text), ('lost', 'hp'), ('lost', 'lapida'),
+      ('lost', 'time'), ('lost', 'escape'), ('lost', 'replaced')
+    ) AS outcomes(status, reason)
+  LOOP
+    v_encounter := muscules_rpc_test.seed_won('carrotnero');
+    SELECT data INTO v_state FROM public.game_state WHERE id = 'neo_test';
+    v_battle := v_state#>ARRAY['battles',v_encounter::text];
+    v_battle := pg_catalog.jsonb_set(v_battle, '{status}', pg_catalog.to_jsonb(v_case.status), true);
+    v_battle := pg_catalog.jsonb_set(v_battle, '{reason}',
+      coalesce(pg_catalog.to_jsonb(v_case.reason), 'null'::jsonb), true);
+    v_state := pg_catalog.jsonb_set(v_state, ARRAY['battles',v_encounter::text], v_battle, true);
+    UPDATE public.game_state SET data = v_state WHERE id = 'neo_test';
+
+    FOREACH v_field IN ARRAY ARRAY['encounterId', 'enemyId', 'status', 'reason']
+    LOOP
+      v_modified := pg_catalog.jsonb_set(
+        v_state, ARRAY['battles',v_encounter::text,v_field], '"changed"'::jsonb, true
+      );
+      BEGIN
+        PERFORM private._write_state('neo_test', v_modified);
+        RAISE EXCEPTION 'Terminal field % was changed for %/%', v_field, v_case.status, v_case.reason;
+      EXCEPTION WHEN check_violation THEN
+        NULL;
+      END;
+    END LOOP;
+
+    v_modified := pg_catalog.jsonb_set(
+      v_state, ARRAY['battles',v_encounter::text], v_battle - 'reason', true
+    );
+    BEGIN
+      PERFORM private._write_state('neo_test', v_modified);
+      RAISE EXCEPTION 'A terminal reason was removed.';
+    EXCEPTION WHEN check_violation THEN
+      NULL;
+    END;
+    v_modified := pg_catalog.jsonb_set(
+      v_state, ARRAY['battles',v_encounter::text], 'null'::jsonb, true
+    );
+    BEGIN
+      PERFORM private._write_state('neo_test', v_modified);
+      RAISE EXCEPTION 'A terminal battle was replaced by a non-object.';
+    EXCEPTION WHEN check_violation THEN
+      NULL;
+    END;
+    v_modified := pg_catalog.jsonb_set(v_state, '{battles}', '{}'::jsonb, true);
+    BEGIN
+      PERFORM private._write_state('neo_test', v_modified);
+      RAISE EXCEPTION 'A terminal battle was removed.';
+    EXCEPTION WHEN check_violation THEN
+      NULL;
+    END;
+    IF (SELECT data FROM public.game_state WHERE id = 'neo_test') IS DISTINCT FROM v_state THEN
+      RAISE EXCEPTION 'A rejected terminal change modified the stored state.';
+    END IF;
+  END LOOP;
+
+  v_encounter := muscules_rpc_test.seed_active_low_hp('gatito');
+  SELECT data INTO v_state FROM public.game_state WHERE id = 'neo_test';
+  v_modified := pg_catalog.jsonb_set(v_state, '{battles}', '{}'::jsonb, true);
+  BEGIN
+    PERFORM private._write_state('neo_test', v_modified);
+    RAISE EXCEPTION 'An active battle was removed from the history.';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+
+  PERFORM pg_catalog.set_config('request.jwt.claim.sub', v_player::text, true);
+  PERFORM pg_catalog.set_config('request.jwt.claims',
+    pg_catalog.jsonb_build_object('sub', v_player::text, 'role', 'authenticated')::text, true);
+  v_encounter := muscules_rpc_test.seed_revive('gatito', 'carrotnero');
+  SELECT data INTO v_state FROM public.game_state WHERE id = 'neo_test';
+  v_battle := v_state#>ARRAY['battles',v_encounter::text];
+  v_battle := pg_catalog.jsonb_set(v_battle, '{expiresAt}',
+    pg_catalog.to_jsonb(pg_catalog.floor(extract(epoch FROM pg_catalog.clock_timestamp()) * 1000)::bigint - 1), true);
+  v_state := pg_catalog.jsonb_set(v_state, ARRAY['battles',v_encounter::text], v_battle, true);
+  UPDATE public.game_state SET data = v_state WHERE id = 'neo_test';
+  v_battle_before := v_battle;
+  v_request := 'a5000000-0000-4000-8000-000000000001';
+  v_first_use := muscules_rpc_test.player_use_item(v_encounter, 0, 0, v_request);
+  v_result := muscules_rpc_test.player_use_item(v_encounter, 0, 0, v_request);
+  v_battle := v_result#>ARRAY['data','battles',v_encounter::text];
+  IF v_first_use IS DISTINCT FROM v_result
+     OR v_result#>>'{result,expired}' IS DISTINCT FROM 'true'
+     OR v_result#>>'{data,hero,hp}' IS DISTINCT FROM '0'
+     OR v_result#>>'{data,inventory}' IS DISTINCT FROM '["gatito"]'
+     OR (v_battle - 'message') IS DISTINCT FROM (v_battle_before - 'message')
+     OR v_battle->>'reason' IS DISTINCT FROM 'hp' THEN
+    RAISE EXCEPTION 'Expired revive changed the terminal loss, item or retry response.';
+  END IF;
+  v_result := muscules_rpc_test.player_use_item(
+    v_encounter, 0, (v_first_use->>'revision')::integer,
+    'a5000000-0000-4000-8000-000000000002'
+  );
+  IF v_result#>>'{result,expired}' IS DISTINCT FROM 'true'
+     OR v_result#>>ARRAY['data','battles',v_encounter::text,'reason'] IS DISTINCT FROM 'hp'
+     OR v_result#>>'{data,inventory}' IS DISTINCT FROM '["gatito"]' THEN
+    RAISE EXCEPTION 'A new expired revive request changed the terminal loss or inventory.';
   END IF;
 
   RAISE NOTICE 'Core RPC assertions passed. Run the two-session concurrency procedure in the test README.';

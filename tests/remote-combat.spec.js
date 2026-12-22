@@ -430,3 +430,39 @@ test('un objeto revive después de perder, consume el objeto y no revierte la de
   await expect(page.locator('#lose-detail')).toContainText('La derrota es permanente');
   await expect(page.locator('#claim')).toBeDisabled();
 });
+
+test('el servidor conserva la derrota y confirma que no se puede revivir tras el vencimiento', async ({ page }) => {
+  const enemyId = 'carrotnero';
+  const encounterId = 'remote-expired-revive';
+  const expiresAt = Date.now() - 1000;
+  await seedStorage(page, {
+    local: {
+      [STATS_KEY]: stats({ hp: 0 }),
+      [INVENTORY_KEY]: ['gatito'],
+      [POINTER_KEY]: { ...pointer(enemyId, encounterId), expiresAt },
+      [BATTLE_PREFIX + enemyId]: battle(enemyId, encounterId, {
+        expiresAt,
+        enemyHp: 30,
+        heroHp: 0,
+        status: 'lost',
+        reason: 'hp'
+      })
+    }
+  });
+  await page.goto(`/combate.html?encounter=${encodeURIComponent(encounterId)}`);
+  await page.locator('#revive-button').click();
+  await page.getByRole('button', { name: 'Gatito fantasma' }).click();
+  await page.locator('#inventory-apply').click();
+
+  await expect(page.locator('#lose-detail')).toHaveText('El encuentro venció; no se puede revivir.');
+  await expect(page.locator('#revive-button')).toBeHidden();
+  await expect.poll(() => page.evaluate(id => {
+    const data = window.MUSCULES_SUPABASE_TEST_ADAPTER.getGameData();
+    return {
+      hp: data.hero.hp,
+      inventory: data.inventory,
+      status: data.battles[id].status,
+      reason: data.battles[id].reason
+    };
+  }, encounterId)).toEqual({ hp: 0, inventory: ['gatito'], status: 'lost', reason: 'hp' });
+});
