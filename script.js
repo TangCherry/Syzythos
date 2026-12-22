@@ -14,6 +14,10 @@ document.querySelectorAll('[data-page]').forEach(button => {
       window.location.href = "combate.html";
       return;
     }
+    if (button.dataset.page === "Bestiario") {
+      window.location.href = "bestiario.html";
+      return;
+    }
     title.textContent = button.dataset.page;
     dialog.showModal();
   });

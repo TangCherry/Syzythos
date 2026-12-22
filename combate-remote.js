@@ -42,6 +42,7 @@ import {
   let loading = false;
   let appliedStateVersion = 0;
   let expiryRequestedFor = null;
+  let expiredReviveEncounterId = null;
   let lastCounterattackMessage = '';
   let actionError = '';
   let inventorySelectionNotice = '';
@@ -103,7 +104,8 @@ import {
     const kind = itemKind(id);
     if (!kind || !battle || !gameData) return false;
     if (isRevive(id)) {
-      return battle.status === 'lost' && battle.reason === 'hp' && gameData.hero.hp === 0;
+      return battle.status === 'lost' && battle.reason === 'hp' && gameData.hero.hp === 0
+        && battle.encounterId !== expiredReviveEncounterId;
     }
     if (battle.status !== 'active' || battle.itemUsed || gameData.hero.hp <= 0) return false;
     if (kind === 'atk_first' && battle.round !== 0) return false;
@@ -261,6 +263,7 @@ import {
       battle.status === 'lost'
       && battle.reason === 'hp'
       && gameData.hero.hp === 0
+      && battle.encounterId !== expiredReviveEncounterId
       && gameData.inventory.some(isRevive)
     );
     $('revive-button').disabled = busy;
@@ -283,7 +286,9 @@ import {
           : battle.reason === 'legacy' ? 'Prueba anterior incompatible'
             : gameData.hero.hp > 0
               ? `Neo volvió con ${gameData.hero.hp}/${gameData.hero.maxHp} HP. La derrota es permanente; Cherry puede activar un nuevo encuentro.`
-              : '0 HP · Esperando a Cherry para revivir';
+              : battle.encounterId === expiredReviveEncounterId
+                ? 'El encuentro venció; no se puede revivir.'
+                : '0 HP · Esperando a Cherry para revivir';
     if (actionError) {
       const target = !$('inventory-overlay').hidden
         ? $('inventory-hint')
@@ -406,6 +411,10 @@ import {
         enemy = catalogEntry && battle?.enemySnapshot
           ? { ...catalogEntry, ...battle.enemySnapshot, image: catalogEntry.image, ability: catalogEntry.ability }
           : null;
+      }
+      if (operation === 'player_use_item' && response.result?.expired
+        && battle?.encounterId === actionEncounterId && battle.reason === 'hp') {
+        expiredReviveEncounterId = actionEncounterId;
       }
       if (operation === 'player_combat_turn') {
         const damage = response.result?.enemyDamage;

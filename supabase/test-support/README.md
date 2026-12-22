@@ -1,18 +1,24 @@
 # Soporte para proyecto aislado
 
-Este directorio no es una migración oficial. Sus scripts escriben datos y
-objetos de prueba. Nunca usarlos en producción ni en el proyecto Test existente.
-Requieren un tercer proyecto Supabase nuevo, desechable y confirmado en el
-Dashboard, con dos usuarios Auth sintéticos y credenciales exclusivas.
+Este directorio no es una migración oficial. Sus scripts pueden escribir datos y
+objetos de prueba. Nunca usarlos en producción. Para las pruebas de la
+migración del bestiario se autoriza explícitamente Syzythos Test
+`onirzzegblnexmhoecha`, únicamente mediante el runner restringido descrito en
+[`../tests/README.md`](../tests/README.md). El soporte de navegador y el
+fixture de proyecto vacío siguen rechazando ese proyecto.
 
-Las utilidades rechazan explícitamente los proyectos de producción y Test
-existente, exigen un ref aislado válido y, antes de modificar datos, comprueban
+Las utilidades para proyectos desechables rechazan producción y Test existente,
+exigen un ref aislado válido y, antes de modificar datos, comprueban
 que no exista `neo_main`. Los scripts posteriores al fixture exigen además el
 marcador y que `neo_test` sea la única partida. El runner verifica el host,
 TLS, dos conexiones y el marcador; no acepta parámetros en la URL de conexión.
 Ninguno de estos controles sustituye la comprobación independiente del proyecto
 en el Dashboard. PostgreSQL no proporciona por sí solo una identidad Supabase
-verificable mediante una conexión genérica; el marcador es operativo.
+verificable mediante una conexión genérica; el marcador es operativo. En
+Syzythos Test no ejecutar los SQL directamente en el Editor: el runner valida
+el host y el ref antes de conectar y exige TLS verificable. La migración
+independiente no tiene un bloqueo de destino y no debe ejecutarse en producción
+sin autorización expresa y el procedimiento revisado de `supabase/README.md`.
 
 ## Preparación
 

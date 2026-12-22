@@ -1,3 +1,4 @@
+@import url('enemy-display.css');
 @import url('https://fonts.googleapis.com/css2?family=MedievalSharp&display=swap');
 
 * {
@@ -133,91 +134,6 @@ a {
 
 .timer.danger strong {
     color: #ffc0a4
-}
-
-.enemy {
-    display: flex;
-    align-items: center;
-    flex-direction: column;
-    width: 100%;
-    margin-top: 5vh
-}
-
-.enemy h1 {
-    font-size: 25px;
-    margin: 0 0 7px;
-    text-shadow: 0 2px 4px #000
-}
-
-.monster {
-    width: min(85%, 300px);
-    height: clamp(145px, 25vh, 245px);
-    object-fit: contain;
-    filter: drop-shadow(0 8px 5px #0006)
-}
-
-.battle-panel {
-    margin-top: auto;
-    width: 100%;
-    padding: 0 25px;
-    text-align: center
-}
-
-.stat {
-    display: grid;
-    grid-template-columns: 44px 1fr;
-    gap: 8px;
-    align-items: center;
-    margin: 6px 0;
-    font-size: 23px
-}
-
-.track {
-    height: 25px;
-    border-radius: 7px;
-    overflow: hidden;
-    position: relative;
-    display: flex;
-    justify-content: center;
-    align-items: center
-}
-
-.track b {
-    position: absolute;
-    z-index: 1;
-    font-size: 19px;
-    font-weight: normal
-}
-
-.track.hp {
-    background: #590700
-}
-
-.track.hp .fill {
-    height: 100%;
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 100%;
-    background: #b60000;
-    transition: width .25s
-}
-
-.track.atk {
-    background: #8b4d1a
-}
-
-.ability {
-    margin: 28px 0 10px;
-    font-size: 18px;
-    display: flex;
-    flex-direction: column;
-    gap: 7px
-}
-
-.ability strong {
-    font-size: 20px;
-    font-weight: normal
 }
 
 .hero-stats {

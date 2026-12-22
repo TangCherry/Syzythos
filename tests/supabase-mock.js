@@ -107,6 +107,21 @@
   }
 
   function readGameData() {
+    if (window.MUSCULES_BESTIARY_PREVIEW === true && location.pathname.endsWith('/bestiario.html')) {
+      const battles = {};
+      ['carrotnero', 'ojo', 'petunia'].forEach((enemyId, index) => {
+        const encounterId = `b0000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`;
+        battles[encounterId] = { encounterId, enemyId, status: 'won', reason: null, claimed: false };
+      });
+      return {
+        schemaVersion: 1,
+        revision: 0,
+        hero: { hp: 10, maxHp: 20, atk: 10, xp: 0 },
+        inventory: [],
+        currentEncounter: null,
+        battles
+      };
+    }
     const storedRemote = localStorage.getItem(GAME_STATE_KEY);
     if (storedRemote !== null) {
       let remote;
@@ -240,6 +255,8 @@
             return { data: { role: sessionStorage.getItem(ROLE_KEY) || roleForPage() }, error: null };
           },
           async single() {
+            window.MUSCULES_SUPABASE_TEST_QUERIES.push({ table, selectedColumns, gameId });
+            sessionStorage.setItem(QUERY_KEY, JSON.stringify(window.MUSCULES_SUPABASE_TEST_QUERIES));
             if (table !== 'game_state' || gameId !== 'neo_main') {
               return { data: null, error: { message: 'No existe la partida remota solicitada.' } };
             }
@@ -383,7 +400,11 @@
           const itemId = data.inventory[slot];
           const kind = ITEM_KINDS[itemId];
           if (!currentBattle || !kind) return { data: null, error: { code: '22023', message: 'El objeto no se puede utilizar.' } };
-          if (['revive', 'revive_half', 'revive_full'].includes(kind)) {
+          if (currentBattle.status === 'lost' && currentBattle.reason === 'hp'
+            && currentBattle.expiresAt <= Date.now()) {
+            currentBattle.message = 'El encuentro venció; no se puede revivir.';
+            result = { expired: true, status: 'lost' };
+          } else if (['revive', 'revive_half', 'revive_full'].includes(kind)) {
             if (currentBattle.status !== 'lost' || currentBattle.reason !== 'hp' || data.hero.hp !== 0) {
               return { data: null, error: { code: '22023', message: 'Este objeto no puede revivir a Neo en este estado.' } };
             }
