@@ -21,10 +21,23 @@
     <img class="dm-star dm-star--bl" src="assets/sparkle.png" alt="">
     <img class="dm-star dm-star--br" src="assets/sparkle.png" alt="">
     <div class="dm-frame"></div>
+    <button class="dm-notification-button" id="dm-notification-open" type="button" aria-label="Notificaciones">
+      <img class="dm-notification-bell" src="assets/notificaciones/bell.png" alt="" aria-hidden="true">
+      <span class="dm-notification-count" id="dm-notification-count" aria-live="polite" hidden></span>
+    </button>
+    <dialog class="dm-notifications-dialog" id="dm-notifications-dialog" aria-labelledby="dm-notifications-title">
+      <header class="dm-notifications-header">
+        <h2 id="dm-notifications-title">Notificaciones</h2>
+        <button class="dm-notifications-close" id="dm-notifications-close" type="button">Cerrar</button>
+      </header>
+      <p class="dm-notifications-status" id="dm-notifications-status" role="status" aria-live="polite"></p>
+      <button class="dm-notifications-read-all" id="dm-notifications-read-all" type="button">Marcar todas como leídas</button>
+      <ul class="dm-notifications-list" id="dm-notifications-list"></ul>
+    </dialog>
     <header class="dm-welcome">
       <h1>Bienvenida<br>Cherry</h1>
     </header>
-    <img class="dm-neo" src="assets/cherry.png" alt="Cherry">
+    <img class="dm-neo" src="assets/neo.png" alt="Neo">
     <nav class="dm-menu" aria-label="Administración">
       <a class="dm-nav-link dm-nav-link--profile" href="dm-perfil.html">
         <img src="assets/neo icono.png" alt="">
@@ -38,8 +51,14 @@
         <img src="assets/inventory.png" alt="">
         <span>Inventario</span>
       </a>
+      <a class="dm-nav-link dm-nav-link--challenge" href="dm-challenge.html">
+        <img src="assets/challenges/goal.png" alt="">
+        <span>Challenge</span>
+      </a>
     </nav>
   </main>
+  <script src="challenges.js"></script>
   <script type="module" src="auth-guard.js"></script>
+  <script type="module" src="dm-notifications.js"></script>
 </body>
 </html>

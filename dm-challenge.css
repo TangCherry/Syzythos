@@ -1,0 +1,201 @@
+.dm-content--challenge {
+    padding: 66px 30px 30px
+}
+
+.dm-content--challenge .dm-profile-heading {
+    gap: 8px;
+    margin-bottom: 20px
+}
+
+.dm-content--challenge .dm-profile-heading h1 {
+    margin: 0;
+    font-size: 26px;
+    text-align: left;
+    text-shadow: none
+}
+
+.dm-challenge-form {
+    display: flex;
+    flex-direction: column;
+    gap: 9px
+}
+
+.dm-challenge-form > .dm-label {
+    margin: 0;
+    font-size: 16px
+}
+
+.dm-challenge-select {
+    width: 100%;
+    min-height: 34px;
+    padding: 6px 9px;
+    border: 1px solid #dfc688;
+    border-radius: 6px;
+    background: #eee8dc;
+    color: #271f1d;
+    font: 16px 'MedievalSharp', Georgia, serif
+}
+
+.dm-challenge-description {
+    min-height: 116px
+}
+
+.dm-challenge-description h2,
+.dm-challenge-completion h2 {
+    margin: 0 0 5px;
+    font-size: 16px
+}
+
+.dm-challenge-description p {
+    margin: 0 0 5px;
+    font-size: 17px;
+    line-height: 1.45;
+    overflow-wrap: anywhere
+}
+
+.dm-challenge-description .dm-challenge-tagline {
+    color: #f0d7b4
+}
+
+.dm-challenge-reward-summary {
+    font-size: 13px !important;
+    opacity: .9
+}
+
+.dm-challenge-message {
+    width: 100%;
+    min-height: 58px;
+    padding: 8px;
+    border: 1px solid #dfc68888;
+    border-radius: 6px;
+    background: #3a2c31;
+    color: #fff;
+    font: 15px Arial, sans-serif;
+    resize: vertical
+}
+
+.dm-challenge-completion {
+    padding-top: 8px;
+    border-top: 1px solid #dfc68866
+}
+
+.dm-challenge-completion p {
+    margin: 0 0 7px;
+    font-size: 14px;
+    line-height: 1.35
+}
+
+.dm-challenge-reward-input {
+    display: flex;
+    flex-direction: column;
+    gap: 5px
+}
+
+.dm-challenge-reward-input label {
+    font-size: 14px
+}
+
+.dm-challenge-reward-input select,
+.dm-challenge-reward-input input {
+    width: 100%;
+    min-height: 34px;
+    padding: 6px 9px;
+    border: 1px solid #dfc688;
+    border-radius: 6px;
+    background: #eee8dc;
+    color: #271f1d;
+    font: 16px 'MedievalSharp', Georgia, serif
+}
+
+.dm-challenge-status {
+    min-height: 28px;
+    margin: 2px 0 0;
+    font: 12px/1.35 Arial, sans-serif;
+    overflow-wrap: anywhere
+}
+
+.dm-challenge-save {
+    width: 46%;
+    min-height: 30px;
+    align-self: flex-end;
+    border: 0;
+    border-radius: 6px;
+    background: #278b2c;
+    color: #fff;
+    font: 16px 'MedievalSharp', Georgia, serif
+}
+
+.dm-challenge-actions {
+    display: flex;
+    justify-content: space-between;
+    gap: 24px
+}
+
+.dm-challenge-action {
+    flex: 1 1 0;
+    min-height: 29px;
+    border: 0;
+    border-radius: 6px;
+    color: #fff;
+    font: 16px 'MedievalSharp', Georgia, serif
+}
+
+.dm-challenge-complete {
+    background: #6426a5
+}
+
+.dm-challenge-cancel {
+    background: #8d0000
+}
+
+.dm-challenge-form button:disabled {
+    cursor: not-allowed;
+    opacity: .5
+}
+
+.dm-challenge-mock-response {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 14px;
+    padding: 10px;
+    border: 1px dashed #dfc68888;
+    border-radius: 7px;
+    background: #211820a8
+}
+
+.dm-challenge-mock-response[hidden],
+.dm-challenge-completion[hidden] {
+    display: none
+}
+
+.dm-challenge-mock-response p {
+    margin: 0;
+    font-size: 14px
+}
+
+.dm-challenge-mock-actions {
+    display: flex;
+    gap: 8px
+}
+
+.dm-challenge-mock-actions button {
+    flex: 1 1 0;
+    min-height: 30px;
+    border: 1px solid #dfc68888;
+    border-radius: 6px;
+    background: #3a2c31;
+    color: #fff;
+    font: 13px 'MedievalSharp', Georgia, serif
+}
+
+.dm-challenge-mock-actions button:hover {
+    filter: brightness(1.15)
+}
+
+@media(max-width:360px) {
+    .dm-content--challenge {
+        padding-right: 24px;
+        padding-left: 24px
+    }
+}

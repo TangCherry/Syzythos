@@ -68,6 +68,13 @@ BEGIN
     'public.dm_grant_item(text,integer,uuid)',
     'public.dm_remove_item(integer,integer,uuid)',
     'public.dm_activate_encounter(text,text,integer,uuid)',
+    'public.dm_send_challenge(text,text,integer,uuid)',
+    'public.player_respond_challenge(uuid,text,integer,uuid)',
+    'public.dm_complete_challenge(uuid,integer,integer,uuid)',
+    'public.dm_cancel_challenge(uuid,integer,uuid)',
+    'public.dm_list_notifications(integer)',
+    'public.dm_mark_notification_read(uuid)',
+    'public.dm_mark_all_notifications()',
     'public.player_combat_turn(uuid,integer,uuid)',
     'public.player_use_item(uuid,integer,integer,uuid)',
     'public.player_claim_reward(uuid,integer,uuid)'
@@ -94,6 +101,13 @@ BEGIN
     'private._dm_grant_item(text,text,integer,uuid)',
     'private._dm_remove_item(text,integer,integer,uuid)',
     'private._dm_activate_encounter(text,text,text,integer,uuid)',
+    'private._dm_send_challenge(text,text,text,integer,uuid)',
+    'private._player_respond_challenge(text,uuid,text,integer,uuid)',
+    'private._dm_complete_challenge(text,uuid,integer,integer,uuid)',
+    'private._dm_cancel_challenge(text,uuid,integer,uuid)',
+    'private._dm_list_notifications(text,integer)',
+    'private._dm_mark_notification_read(text,uuid)',
+    'private._dm_mark_all_notifications_read(text)',
     'private._player_combat_turn(text,uuid,integer,uuid)',
     'private._player_use_item(text,uuid,integer,integer,uuid)',
     'private._player_claim_reward(text,uuid,integer,uuid)'
@@ -122,6 +136,13 @@ BEGIN
      OR pg_catalog.to_regprocedure('public.test_dm_grant_item(text,integer,uuid)') IS NOT NULL
      OR pg_catalog.to_regprocedure('public.test_dm_remove_item(integer,integer,uuid)') IS NOT NULL
      OR pg_catalog.to_regprocedure('public.test_dm_activate_encounter(text,text,integer,uuid)') IS NOT NULL
+     OR pg_catalog.to_regprocedure('public.test_dm_send_challenge(text,text,integer,uuid)') IS NOT NULL
+     OR pg_catalog.to_regprocedure('public.test_player_respond_challenge(uuid,text,integer,uuid)') IS NOT NULL
+     OR pg_catalog.to_regprocedure('public.test_dm_complete_challenge(uuid,integer,integer,uuid)') IS NOT NULL
+     OR pg_catalog.to_regprocedure('public.test_dm_cancel_challenge(uuid,integer,uuid)') IS NOT NULL
+     OR pg_catalog.to_regprocedure('public.test_dm_list_notifications(integer)') IS NOT NULL
+     OR pg_catalog.to_regprocedure('public.test_dm_mark_notification_read(uuid)') IS NOT NULL
+     OR pg_catalog.to_regprocedure('public.test_dm_mark_all_notifications()') IS NOT NULL
      OR pg_catalog.to_regprocedure('public.test_player_combat_turn(uuid,integer,uuid)') IS NOT NULL
      OR pg_catalog.to_regprocedure('public.test_player_use_item(uuid,integer,integer,uuid)') IS NOT NULL
      OR pg_catalog.to_regprocedure('public.test_player_claim_reward(uuid,integer,uuid)') IS NOT NULL
@@ -227,6 +248,88 @@ AS $function$
   SELECT private._player_claim_reward('neo_test', $1, $2, $3)
 $function$;
 
+CREATE FUNCTION public.test_dm_send_challenge(
+  p_challenge_id text,
+  p_dm_message text,
+  p_expected_revision integer,
+  p_request_id uuid
+)
+RETURNS jsonb
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = pg_catalog
+AS $function$
+  SELECT private._dm_send_challenge('neo_test', $1, $2, $3, $4)
+$function$;
+
+CREATE FUNCTION public.test_player_respond_challenge(
+  p_instance_id uuid,
+  p_response text,
+  p_expected_revision integer,
+  p_request_id uuid
+)
+RETURNS jsonb
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = pg_catalog
+AS $function$
+  SELECT private._player_respond_challenge('neo_test', $1, $2, $3, $4)
+$function$;
+
+CREATE FUNCTION public.test_dm_complete_challenge(
+  p_instance_id uuid,
+  p_reward_xp integer,
+  p_expected_revision integer,
+  p_request_id uuid
+)
+RETURNS jsonb
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = pg_catalog
+AS $function$
+  SELECT private._dm_complete_challenge('neo_test', $1, $2, $3, $4)
+$function$;
+
+CREATE FUNCTION public.test_dm_cancel_challenge(
+  p_instance_id uuid,
+  p_expected_revision integer,
+  p_request_id uuid
+)
+RETURNS jsonb
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = pg_catalog
+AS $function$
+  SELECT private._dm_cancel_challenge('neo_test', $1, $2, $3)
+$function$;
+
+CREATE FUNCTION public.test_dm_list_notifications(p_limit integer DEFAULT 50)
+RETURNS jsonb
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = pg_catalog
+AS $function$
+  SELECT private._dm_list_notifications('neo_test', $1)
+$function$;
+
+CREATE FUNCTION public.test_dm_mark_notification_read(p_notification_id uuid)
+RETURNS jsonb
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = pg_catalog
+AS $function$
+  SELECT private._dm_mark_notification_read('neo_test', $1)
+$function$;
+
+CREATE FUNCTION public.test_dm_mark_all_notifications()
+RETURNS jsonb
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = pg_catalog
+AS $function$
+  SELECT private._dm_mark_all_notifications_read('neo_test')
+$function$;
+
 REVOKE ALL ON FUNCTION public.test_dm_update_hero(integer,integer,integer,integer,integer,uuid)
   FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.test_dm_grant_item(text,integer,uuid)
@@ -234,6 +337,20 @@ REVOKE ALL ON FUNCTION public.test_dm_grant_item(text,integer,uuid)
 REVOKE ALL ON FUNCTION public.test_dm_remove_item(integer,integer,uuid)
   FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.test_dm_activate_encounter(text,text,integer,uuid)
+  FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.test_dm_send_challenge(text,text,integer,uuid)
+  FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.test_player_respond_challenge(uuid,text,integer,uuid)
+  FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.test_dm_complete_challenge(uuid,integer,integer,uuid)
+  FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.test_dm_cancel_challenge(uuid,integer,uuid)
+  FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.test_dm_list_notifications(integer)
+  FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.test_dm_mark_notification_read(uuid)
+  FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.test_dm_mark_all_notifications()
   FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.test_player_combat_turn(uuid,integer,uuid)
   FROM PUBLIC, anon, authenticated;
@@ -249,6 +366,20 @@ GRANT EXECUTE ON FUNCTION public.test_dm_grant_item(text,integer,uuid)
 GRANT EXECUTE ON FUNCTION public.test_dm_remove_item(integer,integer,uuid)
   TO authenticated;
 GRANT EXECUTE ON FUNCTION public.test_dm_activate_encounter(text,text,integer,uuid)
+  TO authenticated;
+GRANT EXECUTE ON FUNCTION public.test_dm_send_challenge(text,text,integer,uuid)
+  TO authenticated;
+GRANT EXECUTE ON FUNCTION public.test_player_respond_challenge(uuid,text,integer,uuid)
+  TO authenticated;
+GRANT EXECUTE ON FUNCTION public.test_dm_complete_challenge(uuid,integer,integer,uuid)
+  TO authenticated;
+GRANT EXECUTE ON FUNCTION public.test_dm_cancel_challenge(uuid,integer,uuid)
+  TO authenticated;
+GRANT EXECUTE ON FUNCTION public.test_dm_list_notifications(integer)
+  TO authenticated;
+GRANT EXECUTE ON FUNCTION public.test_dm_mark_notification_read(uuid)
+  TO authenticated;
+GRANT EXECUTE ON FUNCTION public.test_dm_mark_all_notifications()
   TO authenticated;
 GRANT EXECUTE ON FUNCTION public.test_player_combat_turn(uuid,integer,uuid)
   TO authenticated;
@@ -279,11 +410,15 @@ BEGIN
   WHERE n.nspname = 'public'
     AND p.proname IN (
       'test_dm_update_hero', 'test_dm_grant_item', 'test_dm_remove_item',
-      'test_dm_activate_encounter', 'test_player_combat_turn',
+      'test_dm_activate_encounter', 'test_dm_send_challenge',
+      'test_player_respond_challenge', 'test_dm_complete_challenge',
+      'test_dm_cancel_challenge', 'test_dm_list_notifications',
+      'test_dm_mark_notification_read', 'test_dm_mark_all_notifications',
+      'test_player_combat_turn',
       'test_player_use_item', 'test_player_claim_reward'
     );
-  IF v_count <> 7 THEN
-    RAISE EXCEPTION 'Verificación fallida: no quedaron exactamente siete RPC de Test.';
+  IF v_count <> 14 THEN
+    RAISE EXCEPTION 'Verificación fallida: no quedaron exactamente catorce RPC de Test.';
   END IF;
 
   FOREACH v_signature IN ARRAY ARRAY[
@@ -291,6 +426,13 @@ BEGIN
     'public.test_dm_grant_item(text,integer,uuid)',
     'public.test_dm_remove_item(integer,integer,uuid)',
     'public.test_dm_activate_encounter(text,text,integer,uuid)',
+    'public.test_dm_send_challenge(text,text,integer,uuid)',
+    'public.test_player_respond_challenge(uuid,text,integer,uuid)',
+    'public.test_dm_complete_challenge(uuid,integer,integer,uuid)',
+    'public.test_dm_cancel_challenge(uuid,integer,uuid)',
+    'public.test_dm_list_notifications(integer)',
+    'public.test_dm_mark_notification_read(uuid)',
+    'public.test_dm_mark_all_notifications()',
     'public.test_player_combat_turn(uuid,integer,uuid)',
     'public.test_player_use_item(uuid,integer,integer,uuid)',
     'public.test_player_claim_reward(uuid,integer,uuid)'

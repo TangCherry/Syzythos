@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#42303a" />
+  <title>Muscules | Challenge</title>
+  <link rel="stylesheet" href="challenge.css" />
+  <link rel="stylesheet" href="auth.css" />
+  <script src="supabase-config.js"></script>
+</head>
+<body data-auth-required="player">
+  <main class="challenge-screen" id="challenge-screen" data-state="escaped" aria-label="Challenge Salvaje">
+    <div class="challenge-dim" aria-hidden="true"></div>
+    <div class="challenge-frame" aria-hidden="true">
+      <img class="challenge-corner top-left" src="assets/sparkle.png" alt="" />
+      <img class="challenge-corner top-right" src="assets/sparkle.png" alt="" />
+      <img class="challenge-corner bottom-left" src="assets/sparkle.png" alt="" />
+      <img class="challenge-corner bottom-right" src="assets/sparkle.png" alt="" />
+    </div>
+    <a class="challenge-back" href="perfil.html"><span aria-hidden="true">←</span> Perfil</a>
+    <h1 class="challenge-title">Challenge Salvaje</h1>
+
+    <section class="challenge-empty" id="challenge-empty" aria-live="polite">
+      <h2>Uy, se escapó.</h2>
+      <p id="challenge-escaped-message">Inténtalo luego de nuevo</p>
+      <button class="escaped-grass" id="escaped-grass" type="button" aria-label="Tocar el pasto">
+        <img src="assets/ruleta/grass.png" alt="" />
+      </button>
+    </section>
+
+    <section class="challenge-active" id="challenge-active" hidden>
+      <p class="challenge-inspection" id="challenge-inspection" aria-live="polite">
+        Algo se mueve<br />entre la<br />maleza...
+      </p>
+      <button class="challenge-inspect" id="challenge-inspect" type="button" aria-label="Inspeccionar la maleza">
+        <img class="challenge-grass" id="challenge-grass" src="assets/ruleta/grass.png" alt="" />
+        <span class="challenge-inspect-hint">Da click para inspeccionar</span>
+      </button>
+
+      <figure class="challenge-card-frame" id="challenge-card-frame" hidden>
+        <img class="challenge-card" id="challenge-card" alt="" />
+      </figure>
+      <p class="challenge-cherry-message" id="challenge-cherry-message" hidden></p>
+      <div class="challenge-controls" id="challenge-controls" hidden>
+        <button class="challenge-choice accept" id="challenge-accept" type="button">Aceptar</button>
+        <button class="challenge-choice reject" id="challenge-reject" type="button">Rechazar</button>
+      </div>
+    </section>
+  </main>
+  <script src="challenges.js"></script>
+  <script type="module" src="challenge.js"></script>
+  <script type="module" src="auth-guard.js"></script>
+</body>
+</html>

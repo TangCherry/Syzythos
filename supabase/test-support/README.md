@@ -1,8 +1,9 @@
 # Soporte para proyecto aislado
 
 Este directorio no es una migración oficial. Sus scripts pueden escribir datos y
-objetos de prueba. Nunca usarlos en producción. Para las pruebas de la
-migración del bestiario se autoriza explícitamente Syzythos Test
+objetos de prueba. Nunca usarlos en producción. Para la validación aislada de
+las migraciones de preservación de combates, Challenges y notificaciones se
+autoriza explícitamente Syzythos Test
 `onirzzegblnexmhoecha`, únicamente mediante el runner restringido descrito en
 [`../tests/README.md`](../tests/README.md). El soporte de navegador y el
 fixture de proyecto vacío siguen rechazando ese proyecto.
@@ -44,10 +45,15 @@ SELECT pg_catalog.set_config('muscules.isolated_project_ref', '<REF_AISLADO_CONF
 
 ## Frontend aislado
 
-Instalar `browser/install-wrappers.sql` solo en el proyecto confirmado. Para
-cada caso, usar `browser/snapshot.sql` y, al terminar y cerrar las sesiones,
-`browser/restore.sql`. La restauración no borra recibos. Los scripts abortan
-si la identidad de sesión y el marcador no coinciden o si hay otras partidas.
+Instalar `browser/install-wrappers.sql` solo en el proyecto confirmado. Expone
+wrappers de test para las RPC de juego, challenges y notificaciones DM; no
+instala wrappers para `neo_main`. La acción `migrate` del runner restringido
+ejecuta primero la migración de preservación, luego
+`20261229120000_challenges_v1.sql` y `20261229130000_dm_notifications_v1.sql`,
+en ese orden. Para cada caso, usar `browser/snapshot.sql`
+y, al terminar y cerrar las sesiones, `browser/restore.sql`. La restauración no
+borra recibos. Los scripts abortan si la identidad de sesión y el marcador no
+coinciden o si hay otras partidas.
 
 Proporcionar por variables de entorno `MUSCULES_ISOLATED_PROJECT_REF` y
 `MUSCULES_TEST_SUPABASE_PUBLISHABLE_KEY` del proyecto aislado y ejecutar:

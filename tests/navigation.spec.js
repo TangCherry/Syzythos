@@ -3,6 +3,8 @@ const { test, expect } = require('@playwright/test');
 const pages = [
   '/index.html',
   '/perfil.html',
+  '/challenge.html',
+  '/ruleta.html',
   '/inventario.html',
   '/combate.html',
   '/bestiario.html',
@@ -11,6 +13,7 @@ const pages = [
   '/dm-perfil.html',
   '/dm-inventario.html',
   '/dm-encuentro.html',
+  '/dm-challenge.html',
   '/login.html',
   '/diagnostico.html'
 ];
@@ -98,9 +101,47 @@ test('los demás accesos del home conservan sus destinos', async ({ page }) => {
   }
 });
 
+test('Home Cherry conserva sus accesos e incluye Challenge y la campanita', async ({ page }) => {
+  await page.goto('/dm.html?__mock_role=dm');
+
+  const menu = page.getByRole('navigation', { name: 'Administración' });
+  await expect(menu.getByRole('link')).toHaveCount(4);
+  await expect(menu.getByRole('link', { name: 'Challenge' })).toHaveAttribute('href', 'dm-challenge.html');
+  await expect(page.locator('.dm-notification-bell')).toHaveAttribute('src', 'assets/notificaciones/bell.png');
+  await expect(page.locator('.dm-neo')).toHaveAttribute('src', 'assets/neo.png');
+  await menu.getByRole('link', { name: 'Challenge' }).click();
+  await expect(page).toHaveURL(/\/dm-challenge\.html$/);
+  await expect(page.getByRole('heading', { name: 'Neo' })).toBeVisible();
+});
+
 test('el bestiario requiere una sesión del jugador', async ({ page }) => {
   await page.goto('/bestiario.html?__mock_no_session=1');
   await expect(page).toHaveURL(/\/login\.html\?next=/);
   await page.goto('/bestiario.html?__mock_role=dm');
   await expect(page).toHaveURL(/\/login\.html\?next=.*reason=role/);
+});
+
+test('Challenge y Ruleta requieren sesión del jugador', async ({ page }) => {
+  for (const route of ['/challenge.html', '/ruleta.html']) {
+    await page.goto(`${route}?__mock_no_session=1`);
+    await expect(page).toHaveURL(/\/login\.html\?next=/);
+    await page.goto(`${route}?__mock_role=dm`);
+    await expect(page).toHaveURL(/\/login\.html\?next=.*reason=role/);
+  }
+});
+
+test('Perfil enlaza Challenge y Ruleta con sus pantallas provisionales', async ({ page }) => {
+  await page.goto('/perfil.html');
+  await page.getByRole('link', { name: 'Challenge' }).click();
+  await expect(page).toHaveURL(/\/challenge\.html$/);
+  await expect(page.getByRole('heading', { name: 'Uy, se escapó' })).toBeVisible();
+  await page.getByRole('link', { name: 'Perfil' }).click();
+  await expect(page).toHaveURL(/\/perfil\.html$/);
+  await page.getByRole('link', { name: 'Ruleta' }).click();
+  await expect(page).toHaveURL(/\/ruleta\.html$/);
+  const popup = page.getByRole('dialog', { name: 'Aviso: ruleta en construcción' });
+  await expect(popup).toBeVisible();
+  await expect(popup.locator('img')).toHaveAttribute('src', 'assets/ruleta/aviso-construccion.png');
+  await popup.getByRole('button', { name: 'Cerrar aviso' }).click();
+  await expect(page).toHaveURL(/\/perfil\.html$/);
 });

@@ -21,20 +21,25 @@ funciones privadas del proyecto completo, aunque las pruebas solo escriban en
    No pegar credenciales en comandos, logs ni archivos versionados.
 2. Ejecutar `node supabase/test-support/run-authorized-test.mjs inspect`.
    Sus consultas son de solo lectura: verifican base, propietario, RLS,
-   permisos, roles, fila, marcador y cuerpos completos de las dos funciones
-   frente a las versiones locales. Si hay discrepancias, detenerse. La
-   migración se aplica solo sobre las versiones originales exactas.
+   permisos, roles, fila, marcador, los cuerpos de las dos funciones de la
+   migración de preservación y la presencia/ausencia completa de los 17 objetos
+   de Challenges y notificaciones. Si aparecen objetos parciales o hay
+   discrepancias, detenerse.
 3. Ejecutar el mismo comando con `backup`. Se crea exclusivamente un archivo
-   privado nuevo con `neo_test`, `updated_at` y las definiciones, propietarios,
-   configuración y ACL de ambas funciones. Guardarlo de forma segura.
+   privado nuevo con `neo_test`, `updated_at`, las definiciones, propietarios,
+   configuración y ACL de ambas funciones y el estado inicial de los objetos de
+   Challenges/notificaciones. Guardarlo de forma segura.
 4. Si el fixture sintético exacto coincide y el marcador está ausente, ejecutar
    con `prepare`; si ya existe y coincide, omitirlo. El runner no crea ni
    reemplaza `neo_test`. Si no coincide el fixture, detenerse y solicitar una
    decisión independiente; no ejecutar el fixture de proyecto vacío.
-5. Ejecutar con `migrate` y luego con `integration`. El primero comprueba que
-   el respaldo aún coincide, aplica solo la migración incremental y verifica
-   funciones, ACL y estado antes de confirmar. El segundo comprueba el marcador
-   y la migración y revierte toda la prueba SQL, incluidos sus recibos.
+5. Ejecutar con `migrate` y luego con `integration`. `migrate` comprueba el
+   respaldo, aplica en una transacción la migración de preservación (si ya está
+   instalada, la vuelve a verificar sin cambiar su resultado), seguida por
+   `20261229120000_challenges_v1.sql` y
+   `20261229130000_dm_notifications_v1.sql`. Después verifica RPCs, permisos,
+   RLS, unicidad, trigger y estado de `neo_test`. `integration` comprueba esos
+   objetos y revierte la prueba SQL, incluidos sus recibos y notificaciones.
 6. Ejecutar `npm run test:concurrency` con las mismas variables y luego el
    runner con `verify`. La concurrencia restaura `neo_test` y borra solo los
    recibos generados por esa ejecución; `verify` compara datos y `updated_at`
@@ -63,9 +68,11 @@ fixture inicial y termina con `ROLLBACK`. No ejecutar si alguna comprobación
 falla. El ref configurado y el marcador no demuestran por sí solos la
 identidad del servidor: confirmar el destino fuera de SQL es obligatorio.
 Las pruebas incluyen inmutabilidad de resultados terminales, conservación del
-historial, reintentos y reclamaciones, y el intento de revivir una derrota por
-HP vencida. Los fixtures escriben directamente solo dentro de la transacción
-aislada; `ROLLBACK` revierte todos los cambios.
+historial, reintentos y reclamaciones, el intento de revivir una derrota por
+HP vencida, los flujos de Challenges (roles, instancia, transiciones,
+recompensas, XP y preservación de batallas) y el acceso/lectura de las
+notificaciones privadas de Cherry. Los fixtures escriben directamente solo
+dentro de la transacción aislada; `ROLLBACK` revierte todos los cambios.
 
 ## Concurrencia
 
@@ -86,10 +93,12 @@ comprueba el marcador desde ambas sesiones, exige `neo_test` como única fila y
 el fixture exacto, y se detiene antes de escribir ante cualquier discrepancia.
 No ejecutarlo simultáneamente con tráfico de la app ni otras pruebas.
 
-La prueba verifica un turno idempotente y una carrera de reclamación; restaura
-el estado y elimina únicamente los recibos creados por su ejecución. Si la
-restauración falla, detenerse y revisar el proyecto aislado manualmente.
+La prueba verifica un turno idempotente, una carrera de reclamación, envíos y
+respuestas concurrentes de challenges con una sola notificación, y una
+finalización concurrente con XP único. Restaura el estado y elimina únicamente
+los recibos y la notificación generados por su ejecución. Si la restauración
+falla, detenerse y revisar el proyecto aislado manualmente.
 
-La migración, el runner restringido y los casos SQL y de concurrencia aún no se
-han ejecutado en Syzythos Test. Las verificaciones locales no sustituyen esa
-validación.
+El runner restringido y las migraciones de Challenges/notificaciones todavía
+no se han ejecutado en Syzythos Test. Las verificaciones locales no sustituyen
+esa validación.

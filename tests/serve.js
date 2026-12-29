@@ -65,9 +65,10 @@ const server = http.createServer((request, response) => {
     if (path.extname(filePath) === '.html'
       && useMock
       && pathname !== '/combate-qa.html') {
-      const previewScript = bestiaryPreview
-        ? '<script>window.MUSCULES_BESTIARY_PREVIEW = true;</script>'
-        : '';
+      const previewScript = [
+        '<script>window.MUSCULES_MOCK = true;</script>',
+        bestiaryPreview ? '<script>window.MUSCULES_BESTIARY_PREVIEW = true;</script>' : ''
+      ].join('');
       responseContent = content.toString('utf8').replace(
         '</head>',
         `${previewScript}<script src="/__tests__/supabase-mock.js"></script></head>`

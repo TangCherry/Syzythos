@@ -16,9 +16,18 @@ const allowedOperations = new Set([
   'dm_grant_item',
   'dm_remove_item',
   'dm_activate_encounter',
+  'dm_send_challenge',
+  'dm_complete_challenge',
+  'dm_cancel_challenge',
   'player_combat_turn',
+  'player_respond_challenge',
   'player_use_item',
   'player_claim_reward'
+]);
+const allowedNotificationOperations = new Set([
+  'dm_list_notifications',
+  'dm_mark_notification_read',
+  'dm_mark_all_notifications'
 ]);
 
 export { createRequestId, getCurrentSession, getSupabaseClient, getUserRole };
@@ -84,5 +93,32 @@ export async function callGameRpc(name, args) {
   }
   validateTestGameData(data.data);
   gameStateChannel?.postMessage({ gameId: GAME_STATE_ID, revision: data.revision });
+  return data;
+}
+
+export async function callNotificationRpc(name, args = {}) {
+  if (!allowedNotificationOperations.has(name)) {
+    throw new Error('La operación de notificaciones de prueba no está disponible.');
+  }
+
+  const client = await getSupabaseClient();
+  const { data, error } = await client.rpc(`${RPC_PREFIX}${name}`, args);
+  if (error) {
+    if (error.code === '42501') throw new Error('Tu rol de prueba no puede actualizar notificaciones.');
+    throw new Error(error.message || 'No se pudo completar la operación de notificaciones de prueba.');
+  }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    throw new Error('El servidor devolvió una respuesta de notificaciones de prueba inválida.');
+  }
+  if (name === 'dm_list_notifications'
+    && (!Array.isArray(data.notifications) || !Number.isSafeInteger(data.unreadCount))) {
+    throw new Error('El servidor devolvió una lista de notificaciones de prueba inválida.');
+  }
+  if (name === 'dm_mark_all_notifications' && !Number.isSafeInteger(data.updatedCount)) {
+    throw new Error('El servidor devolvió un contador de notificaciones de prueba inválido.');
+  }
+  if (name !== 'dm_list_notifications') {
+    gameStateChannel?.postMessage({ gameId: GAME_STATE_ID, notificationsChanged: true });
+  }
   return data;
 }

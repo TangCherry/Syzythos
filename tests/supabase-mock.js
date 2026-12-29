@@ -4,6 +4,7 @@
   const QUERY_KEY = 'muscules_playwright_mock_queries';
   const GAME_STATE_KEY = 'muscules_playwright_remote_game_state';
   const RECEIPTS_KEY = 'muscules_playwright_rpc_receipts';
+  const NOTIFICATIONS_KEY = 'muscules_playwright_notifications';
   const STATS_KEY = 'muscules_neo_stats_v01';
   const INVENTORY_KEY = 'muscules_neo_inventory_v01';
   const POINTER_KEY = 'muscules_dynamic_current_encounter_v01';
@@ -182,8 +183,53 @@
     mirrorLegacyKeys(data);
   }
 
+  function getChallengeState(data) {
+    if (!data.challenges) data.challenges = { current: null, history: [] };
+    if (!Array.isArray(data.challenges.history)) {
+      return null;
+    }
+    return data.challenges;
+  }
+
+  function getChallenge(id) {
+    return Array.isArray(window.MUSCULES_CHALLENGES)
+      ? window.MUSCULES_CHALLENGES.find(challenge => challenge.id === id)
+      : null;
+  }
+
   function readReceipts() {
     return readJson(localStorage, RECEIPTS_KEY, {});
+  }
+
+  function readNotifications() {
+    const notifications = readJson(localStorage, NOTIFICATIONS_KEY, []);
+    return Array.isArray(notifications) ? notifications : [];
+  }
+
+  function writeNotifications(notifications) {
+    localStorage.setItem(NOTIFICATIONS_KEY, JSON.stringify(notifications));
+  }
+
+  function createChallengeNotification(challenge, response) {
+    const eventType = `challenge.${response}`;
+    const notifications = readNotifications();
+    if (notifications.some(notification =>
+      notification.eventType === eventType && notification.relatedEventId === challenge.instanceId
+    )) return;
+    notifications.push({
+      id: crypto.randomUUID(),
+      eventType,
+      recipientId: 'mock-dm',
+      title: response === 'accepted' ? 'Neo aceptó un challenge' : 'Neo rechazó un challenge',
+      message: response === 'accepted' ? 'Neo aceptó el challenge.' : 'Neo rechazó el challenge.',
+      createdAt: new Date().toISOString(),
+      isRead: false,
+      readAt: null,
+      relatedEventType: 'challenge',
+      relatedEventId: challenge.instanceId,
+      relatedEventData: { challengeId: challenge.challengeId }
+    });
+    writeNotifications(notifications);
   }
 
   function roleError() {
@@ -286,7 +332,18 @@
           sessionUserId: session?.user?.id
         });
         sessionStorage.setItem(QUERY_KEY, JSON.stringify(window.MUSCULES_SUPABASE_TEST_QUERIES));
-        const dmOperations = ['dm_update_hero', 'dm_grant_item', 'dm_remove_item', 'dm_activate_encounter'];
+        const dmOperations = [
+          'dm_update_hero',
+          'dm_grant_item',
+          'dm_remove_item',
+          'dm_activate_encounter',
+          'dm_send_challenge',
+          'dm_complete_challenge',
+          'dm_cancel_challenge',
+          'dm_list_notifications',
+          'dm_mark_notification_read',
+          'dm_mark_all_notifications'
+        ];
         if (!session || (dmOperations.includes(name) ? role !== 'dm' : role !== 'player')) return roleError();
         if (nextRpcFailure?.name === name) {
           const failure = nextRpcFailure;
@@ -295,6 +352,46 @@
             data: null,
             error: { code: failure.code, message: failure.message }
           };
+        }
+
+        if (name === 'dm_list_notifications') {
+          if (!Number.isSafeInteger(args.p_limit) || args.p_limit < 1 || args.p_limit > 100) {
+            return { data: null, error: { code: '22023', message: 'El límite debe estar entre 1 y 100.' } };
+          }
+          const visible = readNotifications()
+            .filter(notification => notification.recipientId === 'mock-dm')
+            .sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt))
+            .slice(0, args.p_limit);
+          const unreadCount = readNotifications().filter(notification =>
+            notification.recipientId === 'mock-dm' && !notification.isRead
+          ).length;
+          return { data: { notifications: clone(visible), unreadCount }, error: null };
+        }
+        if (name === 'dm_mark_notification_read') {
+          const notifications = readNotifications();
+          const notification = notifications.find(entry =>
+            entry.id === args.p_notification_id && entry.recipientId === 'mock-dm'
+          );
+          if (!notification) {
+            return { data: null, error: { code: 'P0002', message: 'No se encontró la notificación.' } };
+          }
+          notification.readAt ||= new Date().toISOString();
+          notification.isRead = true;
+          writeNotifications(notifications);
+          return { data: { id: notification.id, isRead: true, readAt: notification.readAt }, error: null };
+        }
+        if (name === 'dm_mark_all_notifications') {
+          const notifications = readNotifications();
+          let updatedCount = 0;
+          const readAt = new Date().toISOString();
+          for (const notification of notifications) {
+            if (notification.recipientId !== 'mock-dm' || notification.isRead) continue;
+            notification.isRead = true;
+            notification.readAt = readAt;
+            updatedCount++;
+          }
+          writeNotifications(notifications);
+          return { data: { updatedCount }, error: null };
         }
 
         const requestId = args.p_request_id;
@@ -364,6 +461,101 @@
             message: `¡${snapshot.name} te desafía! Neo ataca primero.`
           };
           result = { activated: true, encounterId: id };
+        } else if (name === 'dm_send_challenge') {
+          const challenge = getChallenge(args.p_challenge_id);
+          const challengeState = getChallengeState(data);
+          const message = args.p_dm_message || '';
+          if (!challenge || message.length > 200) {
+            return { data: null, error: { code: '22023', message: 'El challenge o mensaje no es válido.' } };
+          }
+          if (!challengeState) {
+            return { data: null, error: { code: '22023', message: 'El historial de challenges no es válido.' } };
+          }
+          if (challengeState.current) {
+            return { data: null, error: { code: '23505', message: 'Neo ya tiene un challenge activo.' } };
+          }
+          const instanceId = crypto.randomUUID();
+          challengeState.current = {
+            instanceId,
+            challengeId: challenge.id,
+            status: 'sent',
+            dmMessage: message,
+            sentAt: Date.now(),
+            respondedAt: null
+          };
+          result = { sent: true, instanceId, challengeId: challenge.id };
+        } else if (name === 'player_respond_challenge') {
+          const challengeState = getChallengeState(data);
+          const current = challengeState?.current;
+          if (!current || current.instanceId !== args.p_instance_id || current.status !== 'sent'
+            || !['accepted', 'rejected'].includes(args.p_response)) {
+            return { data: null, error: { code: '22023', message: 'El challenge ya no está disponible para responder.' } };
+          }
+          current.status = args.p_response;
+          current.respondedAt = Date.now();
+          createChallengeNotification(current, args.p_response);
+          if (args.p_response === 'rejected') {
+            current.resolvedAt = current.respondedAt;
+            current.xpAwarded = 0;
+            challengeState.history.push(current);
+            challengeState.current = null;
+          }
+          result = { instanceId: current.instanceId, status: args.p_response };
+        } else if (name === 'dm_complete_challenge') {
+          const challengeState = getChallengeState(data);
+          const current = challengeState?.current;
+          const challenge = current && getChallenge(current.challengeId);
+          if (!current || current.instanceId !== args.p_instance_id || current.status !== 'accepted' || !challenge) {
+            return { data: null, error: { code: '22023', message: 'Solo se puede completar el challenge aceptado activo.' } };
+          }
+          let xpAwarded = 0;
+          if (challenge.rewardType === 'xp') {
+            if (typeof challenge.xp === 'number') {
+              if (args.p_reward_xp !== null) {
+                return { data: null, error: { code: '22023', message: 'La recompensa fija se asigna automáticamente.' } };
+              }
+              xpAwarded = challenge.xp;
+            } else if (Array.isArray(challenge.xp)) {
+              if (!challenge.xp.includes(args.p_reward_xp)) {
+                return { data: null, error: { code: '22023', message: 'La cantidad no es una opción permitida.' } };
+              }
+              xpAwarded = args.p_reward_xp;
+            } else if (challenge.xpRange) {
+              if (!Number.isSafeInteger(args.p_reward_xp)
+                || args.p_reward_xp < challenge.xpRange.min || args.p_reward_xp > challenge.xpRange.max) {
+                return { data: null, error: { code: '22023', message: 'La cantidad está fuera del rango permitido.' } };
+              }
+              xpAwarded = args.p_reward_xp;
+            } else if (!Number.isSafeInteger(args.p_reward_xp) || args.p_reward_xp < 0) {
+              return { data: null, error: { code: '22023', message: 'La cantidad de XP no es válida.' } };
+            } else {
+              xpAwarded = args.p_reward_xp;
+            }
+          } else if (args.p_reward_xp !== null) {
+            return { data: null, error: { code: '22023', message: 'Este challenge no asigna XP automáticamente.' } };
+          }
+          if (!Number.isSafeInteger(data.hero.xp + xpAwarded)) {
+            return { data: null, error: { code: '22023', message: 'La recompensa excede el límite de XP admitido.' } };
+          }
+          data.hero.xp += xpAwarded;
+          current.status = 'completed';
+          current.resolvedAt = Date.now();
+          current.xpAwarded = xpAwarded;
+          challengeState.history.push(current);
+          challengeState.current = null;
+          result = { completed: true, instanceId: current.instanceId, xpAwarded };
+        } else if (name === 'dm_cancel_challenge') {
+          const challengeState = getChallengeState(data);
+          const current = challengeState?.current;
+          if (!current || current.instanceId !== args.p_instance_id || current.status !== 'accepted') {
+            return { data: null, error: { code: '22023', message: 'Solo se puede cancelar el challenge aceptado activo.' } };
+          }
+          current.status = 'cancelled';
+          current.resolvedAt = Date.now();
+          current.xpAwarded = 0;
+          challengeState.history.push(current);
+          challengeState.current = null;
+          result = { cancelled: true, instanceId: current.instanceId, xpAwarded: 0 };
         } else if (name === 'dm_grant_item') {
           if (!ITEM_KINDS[args.p_item_id]) return { data: null, error: { code: '22023', message: 'Objeto no válido.' } };
           if (data.inventory.length >= 15) return { data: null, error: { code: '22023', message: 'El inventario ya tiene 15 objetos.' } };
@@ -468,6 +660,8 @@
     createClient,
     getGameData: () => clone(readGameData()),
     setGameData: data => writeGameData(clone(data)),
+    getNotifications: () => clone(readNotifications()),
+    setNotifications: notifications => writeNotifications(clone(notifications)),
     failNextRpc: (name, code, message) => { nextRpcFailure = { name, code, message }; },
     deferNextGameStateRead,
     isDeferredGameStateReadStarted: id => deferredGameStateReads.get(id)?.started || false,

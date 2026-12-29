@@ -11,6 +11,25 @@ const connectionString = process.env.SUPABASE_TEST_DB_URL;
 const backupPath = process.env.MUSCULES_TEST_BACKUP_PATH;
 const action = process.argv[2];
 const actions = new Set(['inspect', 'backup', 'prepare', 'migrate', 'integration', 'verify']);
+const featureSignatures = [
+  'private._challenge_reward_catalog()',
+  'private._challenge_state(jsonb)',
+  'private._dm_send_challenge(text,text,text,integer,uuid)',
+  'private._player_respond_challenge(text,uuid,text,integer,uuid)',
+  'private._dm_complete_challenge(text,uuid,integer,integer,uuid)',
+  'private._dm_cancel_challenge(text,uuid,integer,uuid)',
+  'public.dm_send_challenge(text,text,integer,uuid)',
+  'public.player_respond_challenge(uuid,text,integer,uuid)',
+  'public.dm_complete_challenge(uuid,integer,integer,uuid)',
+  'public.dm_cancel_challenge(uuid,integer,uuid)',
+  'private._notify_challenge_response()',
+  'private._dm_list_notifications(text,integer)',
+  'private._dm_mark_notification_read(text,uuid)',
+  'private._dm_mark_all_notifications_read(text)',
+  'public.dm_list_notifications(integer)',
+  'public.dm_mark_notification_read(uuid)',
+  'public.dm_mark_all_notifications()'
+];
 const baseline = {
   schemaVersion: 1, revision: 0,
   hero: { hp: 9, maxHp: 18, atk: 12, xp: 123, weapon: 'Synthetic Weapon', sign: 'Test', levelName: 'Test Hero' },
@@ -31,6 +50,34 @@ function transactionBody(sql, ending) {
   const match = sql.match(new RegExp(`^[\\s\\S]*?\\bBEGIN;([\\s\\S]*)\\b${ending};\\s*$`));
   assert(match, 'El archivo SQL no tiene los límites de transacción esperados.');
   return match[1];
+}
+
+async function readFeatureStatus(client) {
+  const signatures = featureSignatures
+    .map(signature => `pg_catalog.to_regprocedure('${signature}')::oid`)
+    .join(', ');
+  const result = await client.query(`
+    SELECT
+      (SELECT count(*)::integer FROM pg_catalog.pg_proc p
+       WHERE p.oid = ANY(ARRAY[${signatures}])) AS function_count,
+      pg_catalog.to_regclass('private.game_notifications') IS NOT NULL AS notification_table,
+      EXISTS (
+        SELECT 1 FROM pg_catalog.pg_trigger t
+        WHERE t.tgrelid = pg_catalog.to_regclass('public.game_state')
+          AND t.tgname = 'game_state_notify_challenge_response'
+          AND NOT t.tgisinternal
+      ) AS notification_trigger`);
+  const status = result.rows[0];
+  const complete = status.function_count === featureSignatures.length
+    && status.notification_table && status.notification_trigger;
+  const absent = status.function_count === 0
+    && !status.notification_table && !status.notification_trigger;
+  return {
+    status: complete ? 'complete' : absent ? 'absent' : 'partial',
+    functionCount: status.function_count,
+    notificationTable: status.notification_table,
+    notificationTrigger: status.notification_trigger
+  };
 }
 
 async function safeBackupPath() {
@@ -93,13 +140,73 @@ async function readContext(client) {
   for (const fn of definitions.rows) {
     assert(fn.owner === context.executor && fn.security_definer && fn.settings?.includes('search_path=pg_catalog'), 'Propietario o configuración de funciones inesperados.');
   }
-  return { context, definitions: definitions.rows };
+  return { context, definitions: definitions.rows, migrationStatus: await readFeatureStatus(client) };
+}
+
+async function assertFeatureInstallation(client, executor) {
+  const signatures = featureSignatures
+    .map(signature => `pg_catalog.to_regprocedure('${signature}')::oid`)
+    .join(', ');
+  const functions = await client.query(`
+    SELECT p.oid::regprocedure::text AS signature,
+      pg_catalog.pg_get_userbyid(p.proowner) AS owner,
+      p.prosecdef AS security_definer,
+      p.proconfig AS settings,
+      pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE') AS authenticated_execute,
+      pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE') AS anon_execute
+    FROM pg_catalog.pg_proc p
+    WHERE p.oid = ANY(ARRAY[${signatures}])
+    ORDER BY signature`);
+  assert(functions.rows.length === featureSignatures.length, 'Faltan funciones de Challenges o notificaciones.');
+  for (const fn of functions.rows) {
+    const privatePureHelper = [
+      'private._challenge_reward_catalog()',
+      'private._challenge_state(jsonb)'
+    ].includes(fn.signature);
+    assert(fn.owner === executor && fn.security_definer === !privatePureHelper
+      && fn.settings?.includes('search_path=pg_catalog'),
+    `Propietario o configuración inesperados en ${fn.signature}.`);
+    const shouldBePublic = fn.signature.startsWith('public.');
+    assert(fn.authenticated_execute === shouldBePublic && !fn.anon_execute,
+      `Permisos inesperados en ${fn.signature}.`);
+  }
+
+  const table = await client.query(`
+    SELECT c.relrowsecurity AS rls_enabled, c.relforcerowsecurity AS force_rls,
+      pg_catalog.has_table_privilege('authenticated', c.oid, 'SELECT')
+        OR pg_catalog.has_table_privilege('authenticated', c.oid, 'INSERT')
+        OR pg_catalog.has_table_privilege('authenticated', c.oid, 'UPDATE')
+        OR pg_catalog.has_table_privilege('authenticated', c.oid, 'DELETE')
+        OR pg_catalog.has_table_privilege('anon', c.oid, 'SELECT')
+        OR pg_catalog.has_table_privilege('anon', c.oid, 'INSERT')
+        OR pg_catalog.has_table_privilege('anon', c.oid, 'UPDATE')
+        OR pg_catalog.has_table_privilege('anon', c.oid, 'DELETE')
+        OR pg_catalog.has_table_privilege('service_role', c.oid, 'SELECT')
+        OR pg_catalog.has_table_privilege('service_role', c.oid, 'INSERT')
+        OR pg_catalog.has_table_privilege('service_role', c.oid, 'UPDATE')
+        OR pg_catalog.has_table_privilege('service_role', c.oid, 'DELETE') AS client_access
+    FROM pg_catalog.pg_class c
+    WHERE c.oid = pg_catalog.to_regclass('private.game_notifications')`);
+  assert(table.rows.length === 1 && table.rows[0].rls_enabled && !table.rows[0].force_rls
+    && !table.rows[0].client_access, 'RLS o permisos de game_notifications inesperados.');
+  const uniqueEvent = await client.query(`
+    SELECT EXISTS (
+      SELECT 1 FROM pg_catalog.pg_constraint
+      WHERE conrelid = pg_catalog.to_regclass('private.game_notifications')
+        AND conname = 'game_notifications_unique_event'
+        AND contype = 'u'
+    ) AS present`);
+  assert(uniqueEvent.rows[0].present, 'Falta la restricción de unicidad de notificaciones.');
+  const status = await readFeatureStatus(client);
+  assert(status.status === 'complete', 'Faltan objetos de las migraciones de Challenges o notificaciones.');
 }
 
 async function main() {
   assert(actions.has(action) && process.argv.length === 3, 'Acción requerida: inspect, backup, prepare, migrate, integration o verify.');
   assert(isAuthorizedTestProjectRef(ref) && isAuthorizedTestDatabaseUrl(connectionString), 'Destino rechazado antes de conectar: se requiere exclusivamente Syzythos Test.');
   const migration = await readFile(path.join(root, 'supabase/migrations/20261221220000_preserve_battle_results.sql'), 'utf8');
+  const challengesMigration = await readFile(path.join(root, 'supabase/migrations/20261229120000_challenges_v1.sql'), 'utf8');
+  const notificationsMigration = await readFile(path.join(root, 'supabase/migrations/20261229130000_dm_notifications_v1.sql'), 'utf8');
   const original = await readFile(path.join(root, 'supabase/migrations/20261120142706_secure_game_rpc.sql'), 'utf8');
   const writeOriginal = functionBody(original, '_write_state');
   const itemOriginal = functionBody(original, '_player_use_item');
@@ -131,24 +238,35 @@ async function main() {
     assert(action === 'backup' || originalVersion || migratedVersion, 'Las definiciones difieren de las versiones locales conocidas; detener la operación.');
     const fixtureMatches = isDeepStrictEqual(snapshot.context.state.data, baseline);
     if (action === 'inspect') {
-      console.log(`Destino verificado. Funciones: ${originalVersion ? 'compatibles antes de migrar' : 'migración ya presente'}. Fixture: ${fixtureMatches ? 'coincide' : 'no coincide'}. Marcador: ${snapshot.context.has_marker ? 'presente' : 'ausente'}.`);
+      console.log(`Destino verificado. Funciones: ${originalVersion ? 'compatibles antes de migrar' : 'preservación instalada'}. Challenges/notificaciones: ${snapshot.migrationStatus.status}. Fixture: ${fixtureMatches ? 'coincide' : 'no coincide'}. Marcador: ${snapshot.context.has_marker ? 'presente' : 'ausente'}.`);
     } else if (action === 'backup') {
       const destination = await safeBackupPath();
-      await writeFile(destination, JSON.stringify({ projectRef: ref, state: snapshot.context.state, definitions: snapshot.definitions }, null, 2), { flag: 'wx', mode: 0o600 });
+      await writeFile(destination, JSON.stringify({
+        projectRef: ref,
+        state: snapshot.context.state,
+        definitions: snapshot.definitions,
+        migrationStatus: snapshot.migrationStatus
+      }, null, 2), { flag: 'wx', mode: 0o600 });
       console.log('Respaldo local privado creado sin sobrescribir archivos.');
     } else {
       assert(fixtureMatches, 'neo_test no coincide con el fixture; no se reemplazará automáticamente.');
       const backup = JSON.parse(await readFile(await safeBackupPath(), 'utf8'));
       assert(backup.projectRef === ref && isDeepStrictEqual(backup.state, snapshot.context.state), 'El respaldo no coincide con el estado actual.');
       if (action === 'verify') {
-        assert(snapshot.context.has_marker && migratedVersion, 'La verificación requiere el marcador y la migración exacta.');
+        assert(snapshot.context.has_marker && migratedVersion
+          && backup.migrationStatus?.status === 'absent'
+          && snapshot.migrationStatus.status === 'complete',
+        'La verificación requiere el marcador, las migraciones exactas y un respaldo anterior a su instalación.');
+        await assertFeatureInstallation(client, snapshot.context.executor);
         console.log('neo_test y updated_at coinciden con el respaldo; la migración está presente.');
         await client.query('ROLLBACK');
         inTransaction = false;
         return;
       }
       if (action === 'prepare' || action === 'migrate') {
-        assert(originalVersion && isDeepStrictEqual(backup.definitions, snapshot.definitions), 'El respaldo no coincide con las funciones anteriores a la migración.');
+        assert((originalVersion || migratedVersion)
+          && isDeepStrictEqual(backup.definitions, snapshot.definitions),
+        'El respaldo no coincide con las funciones conocidas anteriores a la validación.');
       }
       await client.query("SELECT pg_catalog.set_config('muscules.isolated_project_ref', $1, true)", [ref]);
       if (action === 'prepare') {
@@ -159,12 +277,20 @@ async function main() {
         assert(after.context.has_marker && isDeepStrictEqual(after.context.state, snapshot.context.state), 'La verificación del marcador o del estado falló.');
       } else if (action === 'migrate') {
         assert(snapshot.context.has_marker, 'Falta el marcador de identidad.');
+        assert(snapshot.migrationStatus.status === 'absent'
+          && backup.migrationStatus?.status === 'absent',
+        'Los objetos de Challenges/notificaciones ya existen o están incompletos; detener la migración.');
+        assert(isDeepStrictEqual(backup.migrationStatus, snapshot.migrationStatus),
+          'El estado de las migraciones no coincide con el respaldo.');
         await client.query(transactionBody(migration, 'COMMIT'));
+        await client.query(transactionBody(challengesMigration, 'COMMIT'));
+        await client.query(transactionBody(notificationsMigration, 'COMMIT'));
         const after = await readContext(client);
         const afterWrite = after.definitions.find(fn => fn.name === '_write_state');
         const afterItem = after.definitions.find(fn => fn.name === '_player_use_item');
         assert(afterWrite?.body === writeNew && afterItem?.body === itemNew, 'Las funciones migradas no coinciden con lo esperado.');
         assert(isDeepStrictEqual(after.context.state, snapshot.context.state), 'La migración alteró neo_test.');
+        await assertFeatureInstallation(client, after.context.executor);
         for (const before of snapshot.definitions) {
           const current = after.definitions.find(fn => fn.name === before.name);
           assert(current && current.owner === before.owner && current.security_definer === before.security_definer
@@ -172,7 +298,10 @@ async function main() {
           'La migración alteró el propietario, la configuración o los permisos de una función.');
         }
       } else {
-        assert(snapshot.context.has_marker && migratedVersion, 'La integración requiere el marcador y la migración exacta.');
+        assert(snapshot.context.has_marker && migratedVersion
+          && snapshot.migrationStatus.status === 'complete',
+        'La integración requiere el marcador y las tres migraciones en orden.');
+        await assertFeatureInstallation(client, snapshot.context.executor);
         const sql = await readFile(path.join(root, 'supabase/tests/secure_game_rpc.integration.sql'), 'utf8');
         integrationRequestIds = [...new Set([
           ...(sql.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi) || []),
@@ -189,7 +318,8 @@ async function main() {
         inTransaction = true;
         const after = await readContext(client);
         assert(isDeepStrictEqual(after.context.state, snapshot.context.state)
-          && isDeepStrictEqual(after.definitions, snapshot.definitions),
+          && isDeepStrictEqual(after.definitions, snapshot.definitions)
+          && isDeepStrictEqual(after.migrationStatus, snapshot.migrationStatus),
         'La comprobación posterior al rollback no coincide con el estado inicial.');
         const cleanup = await client.query(`
           SELECT pg_catalog.to_regnamespace('muscules_rpc_test') IS NULL AS schema_removed,

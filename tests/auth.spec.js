@@ -72,6 +72,18 @@ test('un usuario DM puede abrir el panel DM', async ({ page }) => {
   await expect(page.locator('main')).toBeVisible();
 });
 
+test('el panel de challenges solo está disponible para una sesión DM', async ({ page }) => {
+  await page.goto('/dm-challenge.html?__mock_no_session=1');
+  await expect(page).toHaveURL(/\/login\.html\?next=/);
+
+  await page.goto('/dm-challenge.html?__mock_role=player');
+  await expect(page).toHaveURL(/\/login\.html\?next=.*reason=role/);
+
+  await page.goto('/dm-challenge.html?__mock_role=dm');
+  await expect(page).toHaveURL(/\/dm-challenge\.html\?__mock_role=dm$/);
+  await expect(page.getByRole('heading', { name: 'Neo' })).toBeVisible();
+});
+
 test('combate-qa no carga configuración ni cliente de Supabase', async ({ page }) => {
   const supabaseRequests = [];
   page.on('request', request => {
