@@ -277,7 +277,7 @@ async function countReceipt(client, operation, requestId) {
   return result.rows[0].count;
 }
 
-async function restoreSnapshot(client, snapshot, requestIds) {
+async function restoreSnapshot(client, snapshot, requestIds, notificationEventIds) {
   let open = false;
   try {
     await safeQuery(client, "BEGIN", [], "Iniciar restauración");
@@ -290,6 +290,17 @@ async function restoreSnapshot(client, snapshot, requestIds) {
       [requestIds],
       "Limpiar recibos de esta prueba"
     );
+    if (notificationEventIds.length > 0) {
+      await safeQuery(
+        client,
+        `DELETE FROM private.game_notifications
+         WHERE game_state_id = 'neo_test'
+           AND related_event_type = 'challenge'
+           AND related_event_id = ANY($1::uuid[])`,
+        [notificationEventIds],
+        "Limpiar notificaciones de esta prueba"
+      );
+    }
     const restored = await safeQuery(
       client,
       `UPDATE public.game_state
@@ -326,6 +337,22 @@ async function restoreSnapshot(client, snapshot, requestIds) {
       "Verificar limpieza de recibos"
     );
     requireCondition(remaining.rows[0].count === 0, "Quedaron recibos generados por esta prueba.");
+    if (notificationEventIds.length > 0) {
+      const remainingNotifications = await safeQuery(
+        client,
+        `SELECT pg_catalog.count(*)::integer AS count
+         FROM private.game_notifications
+         WHERE game_state_id = 'neo_test'
+           AND related_event_type = 'challenge'
+           AND related_event_id = ANY($1::uuid[])`,
+        [notificationEventIds],
+        "Verificar limpieza de notificaciones"
+      );
+      requireCondition(
+        remainingNotifications.rows[0].count === 0,
+        "Quedaron notificaciones generadas por esta prueba."
+      );
+    }
   } catch (error) {
     let message = safeFailureMessage(error, "Falló la restauración de neo_test.");
     if (open) {
@@ -351,12 +378,19 @@ async function main() {
     claimA: randomUUID(),
     claimB: randomUUID(),
     claimRetry: randomUUID(),
+    challengeSendA: randomUUID(),
+    challengeSendB: randomUUID(),
+    challengeAcceptA: randomUUID(),
+    challengeAcceptB: randomUUID(),
+    challengeComplete: randomUUID(),
   };
   const allRequestIds = Object.values(requestIds);
   let connectedA = false;
   let connectedB = false;
   let lockAcquired = false;
   let snapshot;
+  let notificationEventIds = [];
+  let challengeInstanceId;
   let mutationStarted = false;
   let primaryError;
   const cleanupErrors = [];
@@ -436,7 +470,11 @@ async function main() {
          EXISTS (
            SELECT 1 FROM pg_catalog.pg_class
            WHERE oid = pg_catalog.to_regclass('private.game_rpc_receipts') AND relrowsecurity
-         ) AS receipts_rls`,
+         ) AS receipts_rls,
+         EXISTS (
+           SELECT 1 FROM pg_catalog.pg_class
+           WHERE oid = pg_catalog.to_regclass('private.game_notifications') AND relrowsecurity
+         ) AS notifications_rls`,
       [],
       "Validar el aislamiento del proyecto de prueba"
     );
@@ -447,8 +485,8 @@ async function main() {
       "Se esperaba solamente la fila sintetica neo_test."
     );
     requireCondition(
-      target.game_state_rls && target.receipts_rls,
-      "RLS no está habilitado en game_state y game_rpc_receipts."
+      target.game_state_rls && target.receipts_rls && target.notifications_rls,
+      "RLS no está habilitado en game_state, receipts y notificaciones."
     );
     requireCondition(
       isDeepStrictEqual(target.neo_test_data, BASELINE),
@@ -461,6 +499,10 @@ async function main() {
          pg_catalog.has_table_privilege(current_user, 'public.game_state', 'SELECT') AS can_read_state,
          pg_catalog.has_table_privilege(current_user, 'public.game_state', 'UPDATE') AS can_update_state,
          pg_catalog.has_table_privilege(current_user, 'private.game_rpc_receipts', 'DELETE') AS can_delete_receipts,
+         pg_catalog.to_regclass('private.game_notifications') IS NOT NULL AS notifications_exist,
+         pg_catalog.has_table_privilege(
+           current_user, 'private.game_notifications', 'DELETE'
+         ) AS can_clean_notifications,
          pg_catalog.has_schema_privilege(current_user, 'private', 'USAGE') AS can_use_private,
          pg_catalog.has_function_privilege(
            current_user, 'private._dm_activate_encounter(text,text,text,integer,uuid)', 'EXECUTE'
@@ -503,6 +545,8 @@ async function main() {
       permissions.can_read_state
         && permissions.can_update_state
         && permissions.can_delete_receipts
+        && permissions.notifications_exist
+        && permissions.can_clean_notifications
         && permissions.can_use_private
         && permissions.can_activate
         && permissions.can_turn
@@ -652,9 +696,121 @@ async function main() {
       "El reintento de recompensa duplicó XP, objetos o revisiones."
     );
 
+    const challengeSendSql = `SELECT private._dm_send_challenge(
+       'neo_test', $1::text, $2::text, $3::integer, $4::uuid
+     ) AS response`;
+    const challengeSendRace = await runLockedRace({
+      clientA,
+      clientB,
+      pidA,
+      pidB,
+      userIdA: dm.user_id,
+      userIdB: dm.user_id,
+      sql: challengeSendSql,
+      paramsA: ["cancion", "Concurrente A", 5, requestIds.challengeSendA],
+      paramsB: ["abrazo", "Concurrente B", 6, requestIds.challengeSendB],
+      label: "el envío concurrente de challenges",
+      expectedErrorCode: "23505",
+    });
+    challengeInstanceId = challengeSendRace.responseA?.result?.instanceId;
+    if (typeof challengeInstanceId === "string") notificationEventIds = [challengeInstanceId];
+    requireCondition(
+      challengeSendRace.responseA?.revision === 6
+        && challengeSendRace.responseA?.data?.challenges?.current?.status === "sent"
+        && typeof challengeInstanceId === "string"
+        && isDeepStrictEqual(
+          challengeSendRace.responseA.data.battles,
+          used.data.battles
+        ),
+      "El envío concurrente no creó exactamente una instancia o alteró las batallas."
+    );
+    requireCondition(
+      await countReceipt(clientA, "dm_send_challenge", requestIds.challengeSendA) === 1
+        && await countReceipt(clientA, "dm_send_challenge", requestIds.challengeSendB) === 0,
+      "La carrera de envío dejó recibos incompatibles con un único challenge activo."
+    );
+
+    const challengeAcceptSql = `SELECT private._player_respond_challenge(
+       'neo_test', $1::uuid, 'accepted', $2::integer, $3::uuid
+     ) AS response`;
+    const challengeAcceptRace = await runLockedRace({
+      clientA,
+      clientB,
+      pidA,
+      pidB,
+      userIdA: player.user_id,
+      userIdB: player.user_id,
+      sql: challengeAcceptSql,
+      paramsA: [challengeInstanceId, 6, requestIds.challengeAcceptA],
+      paramsB: [challengeInstanceId, 7, requestIds.challengeAcceptB],
+      label: "la respuesta concurrente al challenge",
+      expectedErrorCode: "22023",
+    });
+    requireCondition(
+      challengeAcceptRace.responseA?.revision === 7
+        && challengeAcceptRace.responseA.data?.challenges?.current?.status === "accepted",
+      "La respuesta concurrente al challenge no aplicó una sola aceptación."
+    );
+    requireCondition(
+      await countReceipt(clientA, "player_respond_challenge", requestIds.challengeAcceptA) === 1
+        && await countReceipt(clientA, "player_respond_challenge", requestIds.challengeAcceptB) === 0,
+      "La carrera de respuesta dejó recibos incompatibles con una única transición."
+    );
+    const createdNotifications = await safeQuery(
+      clientA,
+      `SELECT pg_catalog.count(*)::integer AS count
+       FROM private.game_notifications
+       WHERE game_state_id = 'neo_test'
+         AND recipient_user_id = $2::uuid
+         AND event_type = 'challenge.accepted'
+         AND related_event_type = 'challenge'
+         AND related_event_id = $1::uuid`,
+      [challengeInstanceId, dm.user_id],
+      "Verificar notificación del challenge"
+    );
+    requireCondition(
+      createdNotifications.rows[0]?.count === 1,
+      "La respuesta concurrente no generó exactamente una notificación."
+    );
+
+    const challengeCompleteSql = `SELECT private._dm_complete_challenge(
+       'neo_test', $1::uuid, NULL, $2::integer, $3::uuid
+     ) AS response`;
+    const challengeCompleteRace = await runLockedRace({
+      clientA,
+      clientB,
+      pidA,
+      pidB,
+      userIdA: dm.user_id,
+      userIdB: dm.user_id,
+      sql: challengeCompleteSql,
+      paramsA: [challengeInstanceId, 7, requestIds.challengeComplete],
+      paramsB: [challengeInstanceId, 7, requestIds.challengeComplete],
+      label: "la finalización concurrente de un challenge",
+    });
+    requireCondition(
+      isDeepStrictEqual(challengeCompleteRace.responseA, challengeCompleteRace.responseB)
+        && challengeCompleteRace.responseA?.revision === 8
+        && challengeCompleteRace.responseA?.data?.hero?.xp === 253
+        && challengeCompleteRace.responseA?.data?.challenges?.current === null
+        && challengeCompleteRace.responseA?.data?.challenges?.history?.at(-1)?.instanceId
+          === challengeInstanceId
+        && challengeCompleteRace.responseA?.data?.challenges?.history?.at(-1)?.xpAwarded === 100
+        && isDeepStrictEqual(
+          challengeCompleteRace.responseA.data.battles,
+          used.data.battles
+        ),
+      "La finalización concurrente no fue idempotente o alteró XP/batallas."
+    );
+    requireCondition(
+      await countReceipt(clientA, "dm_complete_challenge", requestIds.challengeComplete) === 1,
+      "La finalización concurrente no produjo exactamente un recibo."
+    );
+
     console.log("OK: dos sesiones PostgreSQL independientes verificadas.");
     console.log("OK: el mismo turno concurrente se aplicó una sola vez y devolvió la misma respuesta.");
     console.log("OK: dos reclamaciones concurrentes produjeron una sola recompensa; el reintento no duplicó XP ni objetos.");
+    console.log("OK: envíos/respuestas concurrentes dejaron un solo challenge y una notificación; el XP se asignó una vez.");
   } catch (error) {
     primaryError = error instanceof SafeError
       ? error
@@ -662,7 +818,7 @@ async function main() {
   } finally {
     if (snapshot && mutationStarted && connectedA) {
       try {
-        await restoreSnapshot(clientA, snapshot, allRequestIds);
+        await restoreSnapshot(clientA, snapshot, allRequestIds, notificationEventIds);
       } catch (error) {
         cleanupErrors.push(
           safeFailureMessage(

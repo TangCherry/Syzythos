@@ -162,14 +162,231 @@ body {
 }
 
 .dm-nav-link--inventory {
-    left: 15%;
+    left: 3%;
     bottom: 1%;
-    width: 70%
+    width: 44%
+}
+
+.dm-nav-link--challenge {
+    right: 3%;
+    bottom: 1%;
+    width: 44%
 }
 
 .dm-nav-link--inventory:hover,
 .dm-nav-link--inventory:focus-visible {
     transform: scale(1.06)
+}
+
+.dm-screen--home .home-signout {
+    right: 90px
+}
+
+.dm-notification-button {
+    position: absolute;
+    z-index: 4;
+    top: 3.3%;
+    right: 12%;
+    display: grid;
+    width: 40px;
+    height: 40px;
+    place-items: center;
+    padding: 3px;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    cursor: pointer
+}
+
+.dm-notification-button:focus-visible {
+    outline: 2px solid #ffeaa0;
+    outline-offset: 2px
+}
+
+.dm-notification-bell {
+    width: 32px;
+    height: 32px;
+    object-fit: contain;
+    filter: drop-shadow(1px 2px 2px #0008)
+}
+
+.dm-notification-count {
+    position: absolute;
+    top: -2px;
+    right: -3px;
+    display: grid;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 5px;
+    place-items: center;
+    border: 1px solid #fff4f4;
+    border-radius: 999px;
+    background: #d71935;
+    color: #fff;
+    font: 700 12px/1 Arial, sans-serif;
+    box-shadow: 0 1px 4px #0009
+}
+
+.dm-notification-count[hidden] {
+    display: none
+}
+
+.dm-notifications-dialog {
+    width: min(90vw, 360px);
+    max-height: min(78dvh, 640px);
+    margin: auto;
+    padding: 18px;
+    overflow: hidden;
+    border: 2px solid #7a5543;
+    border-radius: 18px;
+    background: #fff8eb;
+    color: #42303a;
+    box-shadow: 0 16px 48px #0008;
+    font-family: Arial, sans-serif
+}
+
+.dm-notifications-dialog::backdrop {
+    background: rgb(20 15 18 / 68%);
+    backdrop-filter: blur(2px)
+}
+
+.dm-notifications-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px
+}
+
+.dm-notifications-header h2 {
+    margin: 0;
+    font: 700 22px/1.2 'MedievalSharp', Georgia, serif
+}
+
+.dm-notifications-close,
+.dm-notifications-read-all {
+    min-height: 36px;
+    padding: 7px 11px;
+    border: 1px solid #765568;
+    border-radius: 8px;
+    background: #6b4058;
+    color: #fff;
+    cursor: pointer;
+    font: 700 13px Arial, sans-serif
+}
+
+.dm-notifications-status {
+    min-height: 1.2em;
+    margin: 12px 0 8px;
+    color: #8a2637;
+    font-size: 13px
+}
+
+.dm-notifications-status:empty {
+    display: none
+}
+
+.dm-notifications-read-all {
+    width: 100%;
+    margin-bottom: 10px;
+    background: #426d4b
+}
+
+.dm-notifications-read-all:disabled,
+.dm-notification-read:disabled {
+    opacity: .58;
+    cursor: default
+}
+
+.dm-notifications-list {
+    display: grid;
+    max-height: min(55dvh, 440px);
+    gap: 9px;
+    margin: 0;
+    padding: 0 3px 2px 0;
+    overflow-y: auto;
+    list-style: none
+}
+
+.dm-notifications-empty {
+    margin: 6px 0;
+    padding: 16px 10px;
+    color: #66545e;
+    text-align: center;
+    font-size: 14px
+}
+
+.dm-notification-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 8px;
+    padding: 11px;
+    border: 1px solid #cbb9aa;
+    border-radius: 10px;
+    background: #fffdf8
+}
+
+.dm-notification-item.is-unread {
+    border-color: #ba6a58;
+    background: #fff0e8;
+    box-shadow: inset 3px 0 #d71935
+}
+
+.dm-notification-open {
+    display: grid;
+    gap: 5px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    text-align: left;
+    font: inherit
+}
+
+.dm-notification-open:focus-visible,
+.dm-notification-read:focus-visible {
+    outline: 2px solid #6b4058;
+    outline-offset: 2px
+}
+
+.dm-notification-title {
+    font-size: 14px;
+    font-weight: 700
+}
+
+.dm-notification-challenge {
+    font-size: 13px
+}
+
+.dm-notification-message {
+    color: #66545e;
+    font-size: 12px
+}
+
+.dm-notification-date {
+    color: #776a71;
+    font-size: 11px
+}
+
+.dm-notification-read {
+    align-self: center;
+    min-height: 32px;
+    padding: 5px 8px;
+    border: 1px solid #765568;
+    border-radius: 7px;
+    background: #fff;
+    color: #5c344b;
+    cursor: pointer;
+    font: 700 11px Arial, sans-serif
+}
+
+.dm-notification-item.is-read .dm-notification-read {
+    display: none
+}
+
+.dm-notification-open:disabled {
+    cursor: default
 }
 
 .dm-back {

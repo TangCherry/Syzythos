@@ -84,6 +84,33 @@ CREATE FUNCTION muscules_rpc_test.player_claim_reward(
 RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog
 AS $$ SELECT private._player_claim_reward('neo_test', $1, $2, $3) $$;
 
+CREATE FUNCTION muscules_rpc_test.dm_send_challenge(
+  p_challenge_id text, p_dm_message text,
+  p_expected_revision integer, p_request_id uuid
+)
+RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog
+AS $$ SELECT private._dm_send_challenge('neo_test', $1, $2, $3, $4) $$;
+
+CREATE FUNCTION muscules_rpc_test.player_respond_challenge(
+  p_instance_id uuid, p_response text,
+  p_expected_revision integer, p_request_id uuid
+)
+RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog
+AS $$ SELECT private._player_respond_challenge('neo_test', $1, $2, $3, $4) $$;
+
+CREATE FUNCTION muscules_rpc_test.dm_complete_challenge(
+  p_instance_id uuid, p_reward_xp integer,
+  p_expected_revision integer, p_request_id uuid
+)
+RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog
+AS $$ SELECT private._dm_complete_challenge('neo_test', $1, $2, $3, $4) $$;
+
+CREATE FUNCTION muscules_rpc_test.dm_cancel_challenge(
+  p_instance_id uuid, p_expected_revision integer, p_request_id uuid
+)
+RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog
+AS $$ SELECT private._dm_cancel_challenge('neo_test', $1, $2, $3) $$;
+
 CREATE FUNCTION muscules_rpc_test.seed_revive(p_item_id text, p_enemy_id text)
 RETURNS uuid
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog
@@ -241,6 +268,13 @@ DECLARE
   v_modified jsonb;
   v_field text;
   v_case record;
+  v_challenge_id uuid;
+  v_challenge_before jsonb;
+  v_challenge_result jsonb;
+  v_challenge_xp integer;
+  v_notification_id uuid;
+  v_notifications jsonb;
+  v_unread_count integer;
 BEGIN
   SELECT pg_catalog.count(*) INTO v_dm_count FROM public.game_members WHERE role = 'dm';
   SELECT gm.user_id INTO v_dm
@@ -272,8 +306,83 @@ BEGIN
      OR pg_catalog.has_table_privilege('authenticated', 'public.game_state', 'DELETE')
      OR pg_catalog.has_table_privilege('anon', 'public.game_state', 'UPDATE')
      OR pg_catalog.has_table_privilege('anon', 'public.game_state', 'INSERT')
-     OR pg_catalog.has_table_privilege('anon', 'public.game_state', 'DELETE') THEN
-    RAISE EXCEPTION 'Los roles de cliente conservan escritura directa en game_state.';
+     OR pg_catalog.has_table_privilege('anon', 'public.game_state', 'DELETE')
+     OR pg_catalog.has_table_privilege('authenticated', 'private.game_notifications', 'SELECT')
+     OR pg_catalog.has_table_privilege('authenticated', 'private.game_notifications', 'INSERT')
+     OR pg_catalog.has_table_privilege('authenticated', 'private.game_notifications', 'UPDATE')
+     OR pg_catalog.has_table_privilege('authenticated', 'private.game_notifications', 'DELETE')
+     OR pg_catalog.has_table_privilege('anon', 'private.game_notifications', 'SELECT')
+     OR pg_catalog.has_table_privilege('anon', 'private.game_notifications', 'INSERT')
+     OR pg_catalog.has_table_privilege('anon', 'private.game_notifications', 'UPDATE')
+     OR pg_catalog.has_table_privilege('anon', 'private.game_notifications', 'DELETE')
+     OR pg_catalog.has_table_privilege('service_role', 'private.game_notifications', 'SELECT')
+     OR pg_catalog.has_table_privilege('service_role', 'private.game_notifications', 'INSERT')
+     OR pg_catalog.has_table_privilege('service_role', 'private.game_notifications', 'UPDATE')
+     OR pg_catalog.has_table_privilege('service_role', 'private.game_notifications', 'DELETE')
+     OR pg_catalog.has_function_privilege(
+       'authenticated', 'private._dm_list_notifications(text,integer)', 'EXECUTE'
+     )
+     OR pg_catalog.has_function_privilege(
+       'authenticated', 'private._dm_mark_notification_read(text,uuid)', 'EXECUTE'
+     )
+     OR pg_catalog.has_function_privilege(
+       'authenticated', 'private._dm_mark_all_notifications_read(text)', 'EXECUTE'
+     )
+     OR pg_catalog.has_function_privilege(
+       'authenticated', 'private._dm_send_challenge(text,text,text,integer,uuid)', 'EXECUTE'
+     )
+     OR pg_catalog.has_function_privilege(
+       'authenticated', 'private._player_respond_challenge(text,uuid,text,integer,uuid)', 'EXECUTE'
+     )
+     OR pg_catalog.has_function_privilege(
+       'authenticated', 'private._dm_complete_challenge(text,uuid,integer,integer,uuid)', 'EXECUTE'
+     )
+     OR pg_catalog.has_function_privilege(
+       'authenticated', 'private._dm_cancel_challenge(text,uuid,integer,uuid)', 'EXECUTE'
+     )
+     OR NOT pg_catalog.has_function_privilege(
+       'authenticated', 'public.dm_list_notifications(integer)', 'EXECUTE'
+     )
+     OR pg_catalog.has_function_privilege(
+       'anon', 'public.dm_list_notifications(integer)', 'EXECUTE'
+     )
+     OR NOT pg_catalog.has_function_privilege(
+       'authenticated', 'public.dm_mark_notification_read(uuid)', 'EXECUTE'
+     )
+     OR pg_catalog.has_function_privilege(
+       'anon', 'public.dm_mark_notification_read(uuid)', 'EXECUTE'
+     )
+     OR NOT pg_catalog.has_function_privilege(
+       'authenticated', 'public.dm_mark_all_notifications()', 'EXECUTE'
+     )
+     OR pg_catalog.has_function_privilege(
+       'anon', 'public.dm_mark_all_notifications()', 'EXECUTE'
+     )
+     OR NOT pg_catalog.has_function_privilege(
+       'authenticated', 'public.dm_send_challenge(text,text,integer,uuid)', 'EXECUTE'
+     )
+     OR pg_catalog.has_function_privilege(
+       'anon', 'public.dm_send_challenge(text,text,integer,uuid)', 'EXECUTE'
+     )
+     OR NOT pg_catalog.has_function_privilege(
+       'authenticated', 'public.player_respond_challenge(uuid,text,integer,uuid)', 'EXECUTE'
+     )
+     OR pg_catalog.has_function_privilege(
+       'anon', 'public.player_respond_challenge(uuid,text,integer,uuid)', 'EXECUTE'
+     )
+     OR NOT pg_catalog.has_function_privilege(
+       'authenticated', 'public.dm_complete_challenge(uuid,integer,integer,uuid)', 'EXECUTE'
+     )
+     OR pg_catalog.has_function_privilege(
+       'anon', 'public.dm_complete_challenge(uuid,integer,integer,uuid)', 'EXECUTE'
+     )
+     OR NOT pg_catalog.has_function_privilege(
+       'authenticated', 'public.dm_cancel_challenge(uuid,integer,uuid)', 'EXECUTE'
+     )
+     OR pg_catalog.has_function_privilege(
+       'anon', 'public.dm_cancel_challenge(uuid,integer,uuid)', 'EXECUTE'
+     ) THEN
+    RAISE EXCEPTION 'Los permisos de estado, Challenges o notificaciones no cumplen la separación de roles.';
   END IF;
   IF NOT EXISTS (
     SELECT 1
@@ -772,6 +881,348 @@ BEGIN
      OR v_result#>>'{data,inventory}' IS DISTINCT FROM '["gatito"]' THEN
     RAISE EXCEPTION 'A new expired revive request changed the terminal loss or inventory.';
   END IF;
+
+  PERFORM pg_catalog.set_config('request.jwt.claim.sub', v_dm::text, true);
+  PERFORM pg_catalog.set_config('request.jwt.claims',
+    pg_catalog.jsonb_build_object('sub', v_dm::text, 'role', 'authenticated')::text, true);
+  SELECT data INTO v_state FROM public.game_state WHERE id = 'neo_test';
+  v_state := pg_catalog.jsonb_set(v_state, '{challenges}',
+    '{"current":null,"history":[]}'::jsonb, true);
+  UPDATE public.game_state SET data = v_state WHERE id = 'neo_test';
+
+  v_result := muscules_rpc_test.dm_send_challenge(
+    'cancion', 'Mensaje de prueba', (v_state->>'revision')::integer,
+    'b1000000-0000-4000-8000-000000000001'
+  );
+  v_challenge_id := (v_result#>>'{result,instanceId}')::uuid;
+  v_revision := (v_result->>'revision')::integer;
+  v_challenge_before := v_result#>'{data,battles}';
+  v_challenge_xp := (v_result#>>'{data,hero,xp}')::integer;
+  v_first_use := muscules_rpc_test.dm_send_challenge(
+    'cancion', 'Mensaje de prueba', (v_state->>'revision')::integer,
+    'b1000000-0000-4000-8000-000000000001'
+  );
+  IF v_first_use IS DISTINCT FROM v_result
+     OR v_challenge_id IS NULL
+     OR v_result#>>'{data,challenges,current,status}' IS DISTINCT FROM 'sent'
+     OR v_result#>>'{data,challenges,current,dmMessage}' IS DISTINCT FROM 'Mensaje de prueba' THEN
+    RAISE EXCEPTION 'Sending a challenge was not stable for an idempotent retry.';
+  END IF;
+  BEGIN
+    PERFORM muscules_rpc_test.dm_send_challenge(
+      'abrazo', '', v_revision, 'b1000000-0000-4000-8000-000000000002'
+    );
+    RAISE EXCEPTION 'A second active challenge was accepted.';
+  EXCEPTION WHEN unique_violation THEN
+    NULL;
+  END;
+
+  PERFORM pg_catalog.set_config('request.jwt.claim.sub', v_player::text, true);
+  PERFORM pg_catalog.set_config('request.jwt.claims',
+    pg_catalog.jsonb_build_object('sub', v_player::text, 'role', 'authenticated')::text, true);
+  BEGIN
+    PERFORM muscules_rpc_test.player_respond_challenge(
+      pg_catalog.gen_random_uuid(), 'accepted', v_revision,
+      'b1000000-0000-4000-8000-000000000003'
+    );
+    RAISE EXCEPTION 'A response for a different challenge instance was accepted.';
+  EXCEPTION WHEN SQLSTATE '22023' THEN
+    NULL;
+  END;
+  v_result := muscules_rpc_test.player_respond_challenge(
+    v_challenge_id, 'accepted', v_revision, 'b1000000-0000-4000-8000-000000000004'
+  );
+  v_revision := (v_result->>'revision')::integer;
+  IF v_result#>>'{data,challenges,current,status}' IS DISTINCT FROM 'accepted' THEN
+    RAISE EXCEPTION 'An accepted challenge did not enter the accepted state.';
+  END IF;
+  v_first_use := muscules_rpc_test.player_respond_challenge(
+    v_challenge_id, 'accepted', v_revision - 1, 'b1000000-0000-4000-8000-000000000004'
+  );
+  IF v_first_use IS DISTINCT FROM v_result THEN
+    RAISE EXCEPTION 'Retrying a challenge response changed its receipt or state.';
+  END IF;
+  BEGIN
+    PERFORM private._dm_list_notifications('neo_test', 50);
+    RAISE EXCEPTION 'A player was allowed to read DM notifications.';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+
+  PERFORM pg_catalog.set_config('request.jwt.claim.sub', v_dm::text, true);
+  PERFORM pg_catalog.set_config('request.jwt.claims',
+    pg_catalog.jsonb_build_object('sub', v_dm::text, 'role', 'authenticated')::text, true);
+  SELECT n.id INTO v_notification_id
+  FROM private.game_notifications AS n
+  WHERE n.game_state_id = 'neo_test'
+    AND n.recipient_user_id = v_dm
+    AND n.event_type = 'challenge.accepted'
+    AND n.related_event_type = 'challenge'
+    AND n.related_event_id = v_challenge_id;
+  IF v_notification_id IS NULL
+     OR (SELECT pg_catalog.count(*) FROM private.game_notifications AS n
+         WHERE n.game_state_id = 'neo_test'
+           AND n.related_event_id = v_challenge_id) <> 1 THEN
+    RAISE EXCEPTION 'An accepted response did not create exactly one DM notification.';
+  END IF;
+  v_notifications := private._dm_list_notifications('neo_test', 50);
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_catalog.jsonb_array_elements(v_notifications->'notifications') AS item(value)
+    WHERE item.value->>'id' = v_notification_id::text
+      AND item.value->>'relatedEventData' IS NOT NULL
+      AND item.value#>>'{relatedEventData,challengeId}' = 'cancion'
+      AND item.value->>'isRead' = 'false'
+  ) THEN
+    RAISE EXCEPTION 'The DM notification omitted the challenge reference or unread state.';
+  END IF;
+  v_result := private._dm_mark_notification_read('neo_test', v_notification_id);
+  IF v_result->>'isRead' IS DISTINCT FROM 'true'
+     OR (private._dm_mark_notification_read('neo_test', v_notification_id))->>'isRead'
+        IS DISTINCT FROM 'true' THEN
+    RAISE EXCEPTION 'Marking one DM notification as read was not idempotent.';
+  END IF;
+  v_notifications := private._dm_list_notifications('neo_test', 50);
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_catalog.jsonb_array_elements(v_notifications->'notifications') AS item(value)
+    WHERE item.value->>'id' = v_notification_id::text
+      AND item.value->>'isRead' = 'true'
+      AND item.value->>'readAt' IS NOT NULL
+  ) THEN
+    RAISE EXCEPTION 'A read notification did not persist its read state.';
+  END IF;
+
+  BEGIN
+    PERFORM muscules_rpc_test.dm_complete_challenge(
+      v_challenge_id, 1, v_revision, 'b1000000-0000-4000-8000-000000000005'
+    );
+    RAISE EXCEPTION 'A fixed challenge reward accepted a custom XP amount.';
+  EXCEPTION WHEN SQLSTATE '22023' THEN
+    NULL;
+  END;
+  v_challenge_result := muscules_rpc_test.dm_complete_challenge(
+    v_challenge_id, NULL, v_revision, 'b1000000-0000-4000-8000-000000000006'
+  );
+  v_result := muscules_rpc_test.dm_complete_challenge(
+    v_challenge_id, NULL, v_revision, 'b1000000-0000-4000-8000-000000000006'
+  );
+  IF v_result IS DISTINCT FROM v_challenge_result
+     OR v_result#>'{data,challenges,current}' IS DISTINCT FROM 'null'::jsonb
+     OR v_result#>>'{data,challenges,history,0,status}' IS DISTINCT FROM 'completed'
+     OR v_result#>>'{data,challenges,history,0,xpAwarded}' IS DISTINCT FROM '100'
+     OR (v_result#>>'{data,hero,xp}')::integer IS DISTINCT FROM v_challenge_xp + 100
+     OR v_result#>'{data,battles}' IS DISTINCT FROM v_challenge_before THEN
+    RAISE EXCEPTION 'Challenge completion was not atomic, idempotent, or isolated from battles.';
+  END IF;
+
+  v_revision := (v_result->>'revision')::integer;
+  v_challenge_xp := (v_result#>>'{data,hero,xp}')::integer;
+  v_result := muscules_rpc_test.dm_send_challenge(
+    'maquillaje', '', v_revision, 'b2000000-0000-4000-8000-000000000001'
+  );
+  v_challenge_id := (v_result#>>'{result,instanceId}')::uuid;
+  v_revision := (v_result->>'revision')::integer;
+  PERFORM pg_catalog.set_config('request.jwt.claim.sub', v_player::text, true);
+  PERFORM pg_catalog.set_config('request.jwt.claims',
+    pg_catalog.jsonb_build_object('sub', v_player::text, 'role', 'authenticated')::text, true);
+  v_result := muscules_rpc_test.player_respond_challenge(
+    v_challenge_id, 'accepted', v_revision, 'b2000000-0000-4000-8000-000000000002'
+  );
+  v_revision := (v_result->>'revision')::integer;
+  PERFORM pg_catalog.set_config('request.jwt.claim.sub', v_dm::text, true);
+  PERFORM pg_catalog.set_config('request.jwt.claims',
+    pg_catalog.jsonb_build_object('sub', v_dm::text, 'role', 'authenticated')::text, true);
+  BEGIN
+    PERFORM muscules_rpc_test.dm_complete_challenge(
+      v_challenge_id, 999, v_revision, 'b2000000-0000-4000-8000-000000000003'
+    );
+    RAISE EXCEPTION 'An unsupported challenge XP option was accepted.';
+  EXCEPTION WHEN SQLSTATE '22023' THEN
+    NULL;
+  END;
+  v_result := muscules_rpc_test.dm_complete_challenge(
+    v_challenge_id, 300, v_revision, 'b2000000-0000-4000-8000-000000000004'
+  );
+  IF (v_result#>>'{data,hero,xp}')::integer IS DISTINCT FROM v_challenge_xp + 300 THEN
+    RAISE EXCEPTION 'A valid challenge XP option was not awarded.';
+  END IF;
+
+  v_revision := (v_result->>'revision')::integer;
+  v_challenge_xp := (v_result#>>'{data,hero,xp}')::integer;
+  v_result := muscules_rpc_test.dm_send_challenge(
+    'selfie', '', v_revision, 'b3000000-0000-4000-8000-000000000001'
+  );
+  v_challenge_id := (v_result#>>'{result,instanceId}')::uuid;
+  v_revision := (v_result->>'revision')::integer;
+  PERFORM pg_catalog.set_config('request.jwt.claim.sub', v_player::text, true);
+  PERFORM pg_catalog.set_config('request.jwt.claims',
+    pg_catalog.jsonb_build_object('sub', v_player::text, 'role', 'authenticated')::text, true);
+  v_result := muscules_rpc_test.player_respond_challenge(
+    v_challenge_id, 'accepted', v_revision, 'b3000000-0000-4000-8000-000000000002'
+  );
+  v_revision := (v_result->>'revision')::integer;
+  PERFORM pg_catalog.set_config('request.jwt.claim.sub', v_dm::text, true);
+  PERFORM pg_catalog.set_config('request.jwt.claims',
+    pg_catalog.jsonb_build_object('sub', v_dm::text, 'role', 'authenticated')::text, true);
+  BEGIN
+    PERFORM muscules_rpc_test.dm_complete_challenge(
+      v_challenge_id, 99, v_revision, 'b3000000-0000-4000-8000-000000000003'
+    );
+    RAISE EXCEPTION 'An out-of-range challenge XP amount was accepted.';
+  EXCEPTION WHEN SQLSTATE '22023' THEN
+    NULL;
+  END;
+  v_result := muscules_rpc_test.dm_complete_challenge(
+    v_challenge_id, 250, v_revision, 'b3000000-0000-4000-8000-000000000004'
+  );
+  IF (v_result#>>'{data,hero,xp}')::integer IS DISTINCT FROM v_challenge_xp + 250 THEN
+    RAISE EXCEPTION 'A valid challenge XP range amount was not awarded.';
+  END IF;
+
+  v_revision := (v_result->>'revision')::integer;
+  v_challenge_xp := (v_result#>>'{data,hero,xp}')::integer;
+  v_result := muscules_rpc_test.dm_send_challenge(
+    'chiste-malo', '', v_revision, 'b4000000-0000-4000-8000-000000000001'
+  );
+  v_challenge_id := (v_result#>>'{result,instanceId}')::uuid;
+  v_revision := (v_result->>'revision')::integer;
+  PERFORM pg_catalog.set_config('request.jwt.claim.sub', v_player::text, true);
+  PERFORM pg_catalog.set_config('request.jwt.claims',
+    pg_catalog.jsonb_build_object('sub', v_player::text, 'role', 'authenticated')::text, true);
+  v_result := muscules_rpc_test.player_respond_challenge(
+    v_challenge_id, 'accepted', v_revision, 'b4000000-0000-4000-8000-000000000002'
+  );
+  v_revision := (v_result->>'revision')::integer;
+  PERFORM pg_catalog.set_config('request.jwt.claim.sub', v_dm::text, true);
+  PERFORM pg_catalog.set_config('request.jwt.claims',
+    pg_catalog.jsonb_build_object('sub', v_dm::text, 'role', 'authenticated')::text, true);
+  BEGIN
+    PERFORM muscules_rpc_test.dm_complete_challenge(
+      v_challenge_id, -1, v_revision, 'b4000000-0000-4000-8000-000000000003'
+    );
+    RAISE EXCEPTION 'A negative variable challenge XP amount was accepted.';
+  EXCEPTION WHEN SQLSTATE '22023' THEN
+    NULL;
+  END;
+  v_result := muscules_rpc_test.dm_complete_challenge(
+    v_challenge_id, 75, v_revision, 'b4000000-0000-4000-8000-000000000004'
+  );
+  IF (v_result#>>'{data,hero,xp}')::integer IS DISTINCT FROM v_challenge_xp + 75 THEN
+    RAISE EXCEPTION 'A valid variable challenge XP amount was not awarded.';
+  END IF;
+
+  v_revision := (v_result->>'revision')::integer;
+  v_challenge_xp := (v_result#>>'{data,hero,xp}')::integer;
+  v_result := muscules_rpc_test.dm_send_challenge(
+    'miau', '', v_revision, 'b5000000-0000-4000-8000-000000000001'
+  );
+  v_challenge_id := (v_result#>>'{result,instanceId}')::uuid;
+  v_revision := (v_result->>'revision')::integer;
+  PERFORM pg_catalog.set_config('request.jwt.claim.sub', v_player::text, true);
+  PERFORM pg_catalog.set_config('request.jwt.claims',
+    pg_catalog.jsonb_build_object('sub', v_player::text, 'role', 'authenticated')::text, true);
+  v_result := muscules_rpc_test.player_respond_challenge(
+    v_challenge_id, 'accepted', v_revision, 'b5000000-0000-4000-8000-000000000002'
+  );
+  v_revision := (v_result->>'revision')::integer;
+  PERFORM pg_catalog.set_config('request.jwt.claim.sub', v_dm::text, true);
+  PERFORM pg_catalog.set_config('request.jwt.claims',
+    pg_catalog.jsonb_build_object('sub', v_dm::text, 'role', 'authenticated')::text, true);
+  BEGIN
+    PERFORM muscules_rpc_test.dm_complete_challenge(
+      v_challenge_id, 1, v_revision, 'b5000000-0000-4000-8000-000000000003'
+    );
+    RAISE EXCEPTION 'A challenge without automatic XP accepted a reward amount.';
+  EXCEPTION WHEN SQLSTATE '22023' THEN
+    NULL;
+  END;
+  v_result := muscules_rpc_test.dm_complete_challenge(
+    v_challenge_id, NULL, v_revision, 'b5000000-0000-4000-8000-000000000004'
+  );
+  IF (v_result#>>'{data,hero,xp}')::integer IS DISTINCT FROM v_challenge_xp THEN
+    RAISE EXCEPTION 'A challenge without automatic XP changed Neo XP.';
+  END IF;
+
+  v_revision := (v_result->>'revision')::integer;
+  v_result := muscules_rpc_test.dm_send_challenge(
+    'abrazo', '', v_revision, 'b6000000-0000-4000-8000-000000000001'
+  );
+  v_challenge_id := (v_result#>>'{result,instanceId}')::uuid;
+  v_revision := (v_result->>'revision')::integer;
+  PERFORM pg_catalog.set_config('request.jwt.claim.sub', v_player::text, true);
+  PERFORM pg_catalog.set_config('request.jwt.claims',
+    pg_catalog.jsonb_build_object('sub', v_player::text, 'role', 'authenticated')::text, true);
+  v_result := muscules_rpc_test.player_respond_challenge(
+    v_challenge_id, 'accepted', v_revision, 'b6000000-0000-4000-8000-000000000002'
+  );
+  v_revision := (v_result->>'revision')::integer;
+  PERFORM pg_catalog.set_config('request.jwt.claim.sub', v_dm::text, true);
+  PERFORM pg_catalog.set_config('request.jwt.claims',
+    pg_catalog.jsonb_build_object('sub', v_dm::text, 'role', 'authenticated')::text, true);
+  v_result := muscules_rpc_test.dm_cancel_challenge(
+    v_challenge_id, v_revision, 'b6000000-0000-4000-8000-000000000003'
+  );
+  IF v_result#>>'{data,challenges,history,5,status}' IS DISTINCT FROM 'cancelled'
+     OR (v_result#>>'{data,hero,xp}')::integer IS DISTINCT FROM v_challenge_xp THEN
+    RAISE EXCEPTION 'Cancelling a challenge did not preserve history and XP.';
+  END IF;
+
+  v_revision := (v_result->>'revision')::integer;
+  v_result := muscules_rpc_test.dm_send_challenge(
+    'baile', '', v_revision, 'b7000000-0000-4000-8000-000000000001'
+  );
+  v_challenge_id := (v_result#>>'{result,instanceId}')::uuid;
+  v_revision := (v_result->>'revision')::integer;
+  PERFORM pg_catalog.set_config('request.jwt.claim.sub', v_player::text, true);
+  PERFORM pg_catalog.set_config('request.jwt.claims',
+    pg_catalog.jsonb_build_object('sub', v_player::text, 'role', 'authenticated')::text, true);
+  v_result := muscules_rpc_test.player_respond_challenge(
+    v_challenge_id, 'rejected', v_revision, 'b7000000-0000-4000-8000-000000000002'
+  );
+  IF v_result#>'{data,challenges,current}' IS DISTINCT FROM 'null'::jsonb
+     OR v_result#>>'{data,challenges,history,6,status}' IS DISTINCT FROM 'rejected'
+     OR (v_result#>>'{data,hero,xp}')::integer IS DISTINCT FROM v_challenge_xp THEN
+    RAISE EXCEPTION 'Rejecting a challenge did not preserve history or XP.';
+  END IF;
+  IF (SELECT pg_catalog.count(*) FROM private.game_notifications AS n
+      WHERE n.game_state_id = 'neo_test'
+        AND n.recipient_user_id = v_dm
+        AND n.event_type = 'challenge.rejected'
+        AND n.related_event_type = 'challenge'
+        AND n.related_event_id = v_challenge_id) <> 1 THEN
+    RAISE EXCEPTION 'A rejected response did not create exactly one DM notification.';
+  END IF;
+  PERFORM pg_catalog.set_config('request.jwt.claim.sub', v_dm::text, true);
+  PERFORM pg_catalog.set_config('request.jwt.claims',
+    pg_catalog.jsonb_build_object('sub', v_dm::text, 'role', 'authenticated')::text, true);
+  v_notifications := private._dm_list_notifications('neo_test', 50);
+  SELECT pg_catalog.count(*)::integer INTO v_unread_count
+  FROM pg_catalog.jsonb_array_elements(v_notifications->'notifications') AS item(value)
+  WHERE item.value->>'isRead' = 'false';
+  v_result := private._dm_mark_all_notifications_read('neo_test');
+  IF (v_result->>'updatedCount')::integer IS DISTINCT FROM v_unread_count
+     OR EXISTS (
+       SELECT 1
+       FROM pg_catalog.jsonb_array_elements(
+         (private._dm_list_notifications('neo_test', 50))->'notifications'
+       ) AS item(value)
+       WHERE item.value->>'isRead' = 'false'
+     ) THEN
+    RAISE EXCEPTION 'Mark all read did not persist across the notification list.';
+  END IF;
+  BEGIN
+    PERFORM pg_catalog.set_config('request.jwt.claim.sub', v_player::text, true);
+    PERFORM pg_catalog.set_config('request.jwt.claims',
+      pg_catalog.jsonb_build_object('sub', v_player::text, 'role', 'authenticated')::text, true);
+    PERFORM muscules_rpc_test.dm_send_challenge(
+      'abrazo', '', (v_result->>'revision')::integer,
+      'b7000000-0000-4000-8000-000000000003'
+    );
+    RAISE EXCEPTION 'A player was allowed to send a challenge.';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
 
   RAISE NOTICE 'Core RPC assertions passed. Run the two-session concurrency procedure in the test README.';
 END
