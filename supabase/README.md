@@ -49,6 +49,14 @@ previa autorización; todavía no ha sido probado de extremo a extremo.
      confirmación de producto)
    - `20261229120000_challenges_v1.sql`
    - `20261229130000_dm_notifications_v1.sql`
+   - `20261229140000_web_push_subscriptions_v1.sql`
+   - `20261229150000_web_push_delivery_v1.sql`
+   - `20261229160000_web_push_events_v1.sql`
+
+   Estas tres migraciones se instalaron en producción y pasaron el postflight
+   de funciones e infraestructura, según confirmación de producto. No volver a
+   ejecutarlas allí. La instalación completa en un proyecto nuevo sigue sin
+   validarse.
 5. Comparar definiciones, propietarios, restricciones, índices, triggers,
    políticas, RLS y permisos efectivos con la referencia auditada. El
    `service_role` auditado tiene `TRUNCATE`, `REFERENCES`, `TRIGGER` y

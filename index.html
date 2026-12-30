@@ -4,11 +4,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#42303a">
+    <meta name="theme-color" content="#17151F">
+    <link rel="manifest" href="manifest.webmanifest">
+    <script defer src="pwa.js"></script>
     <title>Muscules | Neo</title>
     <link rel="stylesheet" href="styles.css">
     <link rel="stylesheet" href="auth.css">
     <link rel="stylesheet" href="home-auth.css">
+    <link rel="stylesheet" href="home-notifications.css">
     <script src="supabase-config.js"></script>
 </head>
 
@@ -18,6 +21,29 @@
             <img src="assets/exit.png" alt="">
         </button>
         <p id="home-signout-error" class="home-signout-error" data-auth-signout-error role="alert" hidden></p>
+        <button class="dm-notification-button" id="neo-notification-open" type="button" aria-label="Notificaciones">
+            <img class="dm-notification-bell" src="assets/notificaciones/bell.png" alt="" aria-hidden="true">
+        </button>
+        <dialog class="dm-notifications-dialog" id="neo-notifications-dialog" aria-labelledby="neo-notifications-title">
+            <header class="dm-notifications-header">
+                <h2 id="neo-notifications-title">Notificaciones</h2>
+                <button class="dm-notifications-close" id="neo-notifications-close" type="button">Cerrar</button>
+            </header>
+            <section class="push-settings" aria-labelledby="push-title">
+                <div class="push-settings-row">
+                    <div>
+                        <h3 id="push-title">Notificaciones push</h3>
+                        <p class="push-settings-description" id="push-description">Recibe noticias de tu aventura incluso cuando no estés jugando.</p>
+                    </div>
+                    <label class="push-switch">
+                        <input id="push-toggle" type="checkbox" role="switch" aria-labelledby="push-title" aria-describedby="push-description push-status" disabled>
+                        <span class="push-switch-track" aria-hidden="true"></span>
+                    </label>
+                </div>
+                <p class="push-settings-status" id="push-status" role="status" aria-live="polite">Comprobando disponibilidad...</p>
+                <button class="push-retry-remove" id="push-retry-remove" type="button" hidden>Eliminar suscripción de este dispositivo</button>
+            </section>
+        </dialog>
         <div class="frame">
             <img class="corner tl" src="assets/sparkle.png" alt=""><img class="corner tr" src="assets/sparkle.png"
                 alt=""><img class="corner bl" src="assets/sparkle.png" alt=""><img class="corner br"
@@ -47,6 +73,7 @@
     </dialog>
     <script src="script.js"></script>
     <script type="module" src="auth-guard.js"></script>
+    <script type="module" src="push-controls.js"></script>
 </body>
 
 </html>

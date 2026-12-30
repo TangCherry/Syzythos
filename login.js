@@ -1,4 +1,5 @@
 import { getCurrentSession, getSupabaseClient, getUserRole } from './supabase-client.js';
+import { signOutWithPushCleanup } from './push-subscriptions.js';
 
 const form = document.getElementById('login-form');
 const emailInput = document.getElementById('login-email');
@@ -88,7 +89,7 @@ form.addEventListener('submit', async event => {
     try {
       role = await getUserRole(data.session.user.id);
     } catch (error) {
-      await client.auth.signOut();
+      await signOutWithPushCleanup();
       throw error;
     }
 
@@ -112,9 +113,7 @@ form.addEventListener('submit', async event => {
 logoutButton.addEventListener('click', async () => {
   logoutButton.disabled = true;
   try {
-    const client = await getSupabaseClient();
-    const { error } = await client.auth.signOut();
-    if (error) throw new Error(`No se pudo cerrar sesión: ${error.message}`);
+    await signOutWithPushCleanup();
     activeSession.hidden = true;
     form.hidden = false;
     emailInput.value = '';

@@ -1,4 +1,5 @@
-import { getCurrentSession, getSupabaseClient, getUserRole } from './supabase-client.js';
+import { getCurrentSession, getUserRole } from './supabase-client.js';
+import { signOutWithPushCleanup } from './push-subscriptions.js';
 
 const body = document.body;
 const requiredRole = body.dataset.authRequired;
@@ -41,9 +42,7 @@ function attachHomeSignOut() {
     errorMessage.hidden = true;
     errorMessage.textContent = '';
     try {
-      const client = await getSupabaseClient();
-      const { error } = await client.auth.signOut();
-      if (error) throw new Error(`No se pudo cerrar sesión: ${error.message}`);
+      await signOutWithPushCleanup();
       location.replace('login.html');
     } catch (error) {
       console.error('No se pudo cerrar sesión.', error);

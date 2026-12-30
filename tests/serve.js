@@ -15,7 +15,8 @@ const contentTypes = {
   '.jpeg': 'image/jpeg',
   '.jpg': 'image/jpeg',
   '.js': 'text/javascript; charset=utf-8',
-  '.png': 'image/png'
+  '.png': 'image/png',
+  '.webmanifest': 'application/manifest+json'
 };
 
 const server = http.createServer((request, response) => {
@@ -27,6 +28,7 @@ const server = http.createServer((request, response) => {
     response.writeHead(400).end();
     return;
   }
+  if (pathname.startsWith('/Syzythos/')) pathname = pathname.slice('/Syzythos'.length);
   const relativePath = pathname === '/' ? 'index.html' : pathname.slice(1);
   if (pathname === '/supabase-config.js' && useMock) {
     response.writeHead(200, {
@@ -36,8 +38,9 @@ const server = http.createServer((request, response) => {
     response.end('window.MUSCULES_SUPABASE_CONFIG = Object.freeze({});');
     return;
   }
-  if (pathname === '/__tests__/supabase-mock.js' && useMock) {
-    fs.readFile(path.join(__dirname, 'supabase-mock.js'), (error, content) => {
+  if (useMock && (pathname === '/__tests__/supabase-mock.js' || pathname === '/__tests__/push-mock.js')) {
+    const mockFile = pathname === '/__tests__/supabase-mock.js' ? 'supabase-mock.js' : 'push-mock.js';
+    fs.readFile(path.join(__dirname, mockFile), (error, content) => {
       if (error) {
         response.writeHead(500).end();
         return;
@@ -67,7 +70,10 @@ const server = http.createServer((request, response) => {
       && pathname !== '/combate-qa.html') {
       const previewScript = [
         '<script>window.MUSCULES_MOCK = true;</script>',
-        bestiaryPreview ? '<script>window.MUSCULES_BESTIARY_PREVIEW = true;</script>' : ''
+        bestiaryPreview ? '<script>window.MUSCULES_BESTIARY_PREVIEW = true;</script>' : '',
+        new URL(request.url, 'http://127.0.0.1').searchParams.has('__mock_push')
+          ? '<script src="/__tests__/push-mock.js"></script>'
+          : ''
       ].join('');
       responseContent = content.toString('utf8').replace(
         '</head>',
