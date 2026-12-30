@@ -3,6 +3,7 @@ const path = require('node:path');
 
 const url = process.env.SUPABASE_URL?.trim();
 const publishableKey = process.env.SUPABASE_PUBLISHABLE_KEY?.trim();
+const vapidPublicKey = process.env.VAPID_PUBLIC_KEY?.trim();
 if (!url || !publishableKey) {
   throw new Error('Configura SUPABASE_URL y SUPABASE_PUBLISHABLE_KEY antes de generar la configuración.');
 }
@@ -37,7 +38,17 @@ if (!publishableKey.startsWith('sb_publishable_') && !isLegacyAnonKey) {
   throw new Error('La clave debe tener formato publishable o anon; no uses claves privadas.');
 }
 
+if (vapidPublicKey) {
+  const decoded = Buffer.from(vapidPublicKey, 'base64url');
+  if (!/^[A-Za-z0-9_-]{87}$/.test(vapidPublicKey)
+    || decoded.length !== 65 || decoded[0] !== 4
+    || decoded.toString('base64url') !== vapidPublicKey) {
+    throw new Error('VAPID_PUBLIC_KEY debe ser una clave pública P-256 sin comprimir en base64url.');
+  }
+}
+
 const config = { url: parsedUrl.origin, publishableKey };
+if (vapidPublicKey) config.vapidPublicKey = vapidPublicKey;
 const output = `window.MUSCULES_SUPABASE_CONFIG = Object.freeze(${JSON.stringify(config)});\n`;
 const outputPath = path.resolve(__dirname, '..', 'supabase-config.js');
 fs.writeFileSync(outputPath, output, { encoding: 'utf8', mode: 0o644 });

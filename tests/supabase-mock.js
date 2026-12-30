@@ -5,6 +5,7 @@
   const GAME_STATE_KEY = 'muscules_playwright_remote_game_state';
   const RECEIPTS_KEY = 'muscules_playwright_rpc_receipts';
   const NOTIFICATIONS_KEY = 'muscules_playwright_notifications';
+  const PUSH_SUBSCRIPTIONS_KEY = 'muscules_playwright_push_subscriptions';
   const STATS_KEY = 'muscules_neo_stats_v01';
   const INVENTORY_KEY = 'muscules_neo_inventory_v01';
   const POINTER_KEY = 'muscules_dynamic_current_encounter_v01';
@@ -71,7 +72,7 @@
   function roleForPage() {
     const requestedRole = new URLSearchParams(location.search).get('__mock_role');
     if (requestedRole === 'dm' || requestedRole === 'player') return requestedRole;
-    return location.pathname.startsWith('/dm') ? 'dm' : 'player';
+    return location.pathname.split('/').pop().startsWith('dm') ? 'dm' : 'player';
   }
 
   function makeSession(role) {
@@ -344,7 +345,9 @@
           'dm_mark_notification_read',
           'dm_mark_all_notifications'
         ];
-        if (!session || (dmOperations.includes(name) ? role !== 'dm' : role !== 'player')) return roleError();
+        const pushOperations = ['register_push_subscription', 'get_push_subscription_status', 'remove_push_subscription'];
+        if (!session || (!pushOperations.includes(name)
+          && (dmOperations.includes(name) ? role !== 'dm' : role !== 'player'))) return roleError();
         if (nextRpcFailure?.name === name) {
           const failure = nextRpcFailure;
           nextRpcFailure = null;
@@ -352,6 +355,43 @@
             data: null,
             error: { code: failure.code, message: failure.message }
           };
+        }
+
+        if (pushOperations.includes(name)) {
+          const records = readJson(localStorage, PUSH_SUBSCRIPTIONS_KEY, {});
+          const endpoint = args.p_endpoint;
+          if (typeof endpoint !== 'string' || !endpoint.startsWith('https://')
+            || (name !== 'remove_push_subscription'
+              && (!/^[A-Za-z0-9_-]{87}$/.test(args.p_p256dh || '')
+                || !/^[A-Za-z0-9_-]{22}$/.test(args.p_auth || '')))) {
+            return { data: null, error: { code: '22023', message: 'Suscripción inválida.' } };
+          }
+          if (window.MUSCULES_MOCK_PUSH_STATE === 'active'
+            && !window.MUSCULES_MOCK_PUSH_SEEDED && name === 'get_push_subscription_status') {
+            window.MUSCULES_MOCK_PUSH_SEEDED = true;
+            if (!records[endpoint]) {
+              records[endpoint] = {
+                userId: session.user.id,
+                p256dh: args.p_p256dh,
+                auth: args.p_auth
+              };
+              localStorage.setItem(PUSH_SUBSCRIPTIONS_KEY, JSON.stringify(records));
+            }
+          }
+          const record = records[endpoint];
+          if (name === 'get_push_subscription_status') {
+            return { data: { registered: Boolean(record && record.userId === session.user.id
+              && record.p256dh === args.p_p256dh && record.auth === args.p_auth) }, error: null };
+          }
+          if (name === 'remove_push_subscription') {
+            if (record?.userId === session.user.id) delete records[endpoint];
+            localStorage.setItem(PUSH_SUBSCRIPTIONS_KEY, JSON.stringify(records));
+            return { data: { removed: true }, error: null };
+          }
+          if (record && record.userId !== session.user.id) return roleError();
+          records[endpoint] = { userId: session.user.id, p256dh: args.p_p256dh, auth: args.p_auth };
+          localStorage.setItem(PUSH_SUBSCRIPTIONS_KEY, JSON.stringify(records));
+          return { data: { registered: true }, error: null };
         }
 
         if (name === 'dm_list_notifications') {
@@ -662,6 +702,8 @@
     setGameData: data => writeGameData(clone(data)),
     getNotifications: () => clone(readNotifications()),
     setNotifications: notifications => writeNotifications(clone(notifications)),
+    getPushSubscriptions: () => clone(readJson(localStorage, PUSH_SUBSCRIPTIONS_KEY, {})),
+    setPushSubscriptions: subscriptions => localStorage.setItem(PUSH_SUBSCRIPTIONS_KEY, JSON.stringify(subscriptions)),
     failNextRpc: (name, code, message) => { nextRpcFailure = { name, code, message }; },
     deferNextGameStateRead,
     isDeferredGameStateReadStarted: id => deferredGameStateReads.get(id)?.started || false,

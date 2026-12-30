@@ -1,0 +1,193 @@
+.game .home-signout {
+    right: 90px
+}
+
+.dm-notification-button {
+    position: absolute;
+    z-index: 4;
+    top: 3.3%;
+    right: 12%;
+    display: grid;
+    width: 40px;
+    height: 40px;
+    place-items: center;
+    padding: 3px;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    cursor: pointer
+}
+
+.dm-notification-button:focus-visible {
+    outline: 2px solid #ffeaa0;
+    outline-offset: 2px
+}
+
+.dm-notification-bell {
+    width: 32px;
+    height: 32px;
+    object-fit: contain;
+    filter: drop-shadow(1px 2px 2px #0008)
+}
+
+.dm-notifications-dialog {
+    width: min(90vw, 360px);
+    max-width: min(90vw, 360px);
+    max-height: min(78dvh, 640px);
+    margin: auto;
+    padding: 18px;
+    overflow-y: auto;
+    border: 2px solid #7a5543;
+    border-radius: 18px;
+    background: #fff8eb;
+    color: #42303a;
+    box-shadow: 0 16px 48px #0008;
+    font-family: Arial, sans-serif;
+    text-align: left
+}
+
+.dm-notifications-dialog::backdrop {
+    background: rgb(20 15 18 / 68%);
+    backdrop-filter: blur(2px)
+}
+
+.dm-notifications-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px
+}
+
+.dm-notifications-header h2 {
+    margin: 0;
+    font: 700 22px/1.2 'MedievalSharp', Georgia, serif
+}
+
+.dm-notifications-close {
+    min-height: 36px;
+    padding: 7px 11px;
+    border: 1px solid #765568;
+    border-radius: 8px;
+    background: #6b4058;
+    color: #fff;
+    cursor: pointer;
+    font: 700 13px Arial, sans-serif
+}
+
+.push-settings {
+    margin: 16px 0;
+    padding: 14px;
+    border: 1px solid #dfcfbf;
+    border-radius: 12px;
+    background: #fffdf8
+}
+
+.push-settings-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px
+}
+
+.push-settings h3 {
+    margin: 0 0 6px;
+    color: #42303a;
+    font: 700 16px/1.2 Georgia, serif
+}
+
+.push-settings-description,
+.push-settings-status,
+.push-preview-label {
+    margin: 0;
+    color: #66545e;
+    font: 13px/1.4 Arial, sans-serif
+}
+
+.push-settings-status {
+    margin-top: 10px
+}
+
+.push-retry-remove {
+    margin-top: 10px;
+    padding: 7px 10px;
+    border: 1px solid #765568;
+    border-radius: 8px;
+    background: #6b4058;
+    color: #fff;
+    font: 700 12px Arial, sans-serif;
+    cursor: pointer
+}
+
+.push-retry-remove[hidden] {
+    display: none
+}
+
+.push-preview-label {
+    margin-top: 8px;
+    color: #79513b;
+    font-weight: 700
+}
+
+.push-switch {
+    position: relative;
+    flex: 0 0 48px;
+    width: 48px;
+    height: 28px;
+    cursor: pointer
+}
+
+.push-switch input {
+    position: absolute;
+    z-index: 1;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: inherit
+}
+
+.push-switch-track {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: 999px;
+    background: #969199;
+    transition: background .15s
+}
+
+.push-switch-track::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 3px #0005;
+    transition: transform .15s
+}
+
+.push-switch input:checked + .push-switch-track {
+    background: #8052a5
+}
+
+.push-switch input:checked + .push-switch-track::after {
+    transform: translateX(20px)
+}
+
+.push-switch input:focus-visible + .push-switch-track {
+    outline: 2px solid #6b4058;
+    outline-offset: 3px
+}
+
+.push-switch:has(input:disabled) {
+    cursor: not-allowed
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .push-switch-track,
+    .push-switch-track::after {
+        transition: none
+    }
+}

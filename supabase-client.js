@@ -246,6 +246,29 @@ export async function callNotificationRpc(name, args = {}) {
   return data;
 }
 
+export async function callPushRpc(name, args) {
+  const allowed = new Set([
+    'register_push_subscription',
+    'get_push_subscription_status',
+    'remove_push_subscription'
+  ]);
+  if (!allowed.has(name)) throw new Error('La operación push no está disponible.');
+  const client = await getSupabaseClient();
+  const { data, error } = await client.rpc(name, args);
+  if (error) {
+    if (error.code === '42501') {
+      throw new Error('La cuenta no tiene permiso para esta suscripción o pertenece a otra cuenta.');
+    }
+    throw new Error('No se pudo actualizar o consultar la suscripción push. Inténtalo de nuevo.');
+  }
+  const field = name === 'remove_push_subscription' ? 'removed' : 'registered';
+  if (!data || typeof data !== 'object' || Array.isArray(data) || typeof data[field] !== 'boolean'
+    || (name !== 'get_push_subscription_status' && data[field] !== true)) {
+    throw new Error('El servidor devolvió una respuesta push inválida.');
+  }
+  return data;
+}
+
 export function createRequestId() {
   if (!globalThis.crypto?.randomUUID) {
     throw new Error('Este navegador no permite crear un identificador seguro para guardar la acción.');
